@@ -110,28 +110,31 @@ Full uninstall removes the verified installed executable, startup task, desktop 
 
 ## Screenshots
 
-### Main Window & Settings
+Captured from TrayTemps 2.5.1.2 with example hardware, readings, and game profiles.
 
-![TrayTemps Main Menu](https://www.naetech.ro/wp-content/uploads/2024/traytemps/Main-Menu.png?v=2.5.1.1)
-![TrayTemps Settings Menu](https://www.naetech.ro/wp-content/uploads/2024/traytemps/Setting-Menu.png?v=2.5.1.1)
+### Main Window and Settings
 
-### OSD Settings Window & FPS limiter Window
+![TrayTemps main window with CPU and GPU readings and the Components Info table](docs/screenshots/main-window.png)
 
-![TrayTemps OSD Settings Window & FPS limiter Window](https://www.naetech.ro/wp-content/uploads/2024/traytemps/OSD-FPS.png?v=2.5.1.1)
+![TrayTemps main Settings page](docs/screenshots/settings.png)
+
+### OSD and FPS Limiter Settings
+
+![TrayTemps OSD General tab with presets, game detection and the global hotkey](docs/screenshots/osd-general.png)
 
 ![TrayTemps OSD Appearance tab](docs/screenshots/osd-appearance.png)
 
-### Tray Icons & Tray Menu
+![TrayTemps FPS limiter settings with an example per-game cap](docs/screenshots/fps-limiter.png)
 
-![TrayTemps Tray Icons & Tray Menu](https://www.naetech.ro/wp-content/uploads/2024/traytemps/Tray-Icons.png?v=2.5.1.1)
+### Tray Icons and Menu
 
-### Hardware Information & Performance History
+![TrayTemps tray menu and sample CPU and GPU temperature icons](docs/screenshots/tray-menu.png)
 
-![TrayTemps hardware information](https://www.naetech.ro/wp-content/uploads/2024/traytemps/HW-Dialog-and-Performance-History.png?v=2.5.1.1)
+### Hardware Information and Performance History
 
-### OSD General Settings
+![TrayTemps hardware details dialog showing processor specifications](docs/screenshots/hardware-info.png)
 
-![TrayTemps OSD General tab with presets, game detection and the global hotkey](docs/screenshots/osd-general.png)
+![TrayTemps Performance History with example temperature and usage traces](docs/screenshots/performance-history.png)
 
 ## Build from source
 
