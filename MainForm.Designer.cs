@@ -1346,6 +1346,8 @@
             this.mainComponentsPanel.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 15.99966F));
             this.mainComponentsPanel.Size = new System.Drawing.Size(622, 197);
             this.mainComponentsPanel.TabIndex = 13;
+            this.mainComponentsPanel.Paint += new System.Windows.Forms.PaintEventHandler(this.TableRows_Paint);
+            this.mainComponentsPanel.Layout += new System.Windows.Forms.LayoutEventHandler(this.TableRows_Layout);
             // 
             // cpuIcon
             // 
@@ -1741,6 +1743,8 @@
             this.generalSettingsPanel.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 25F));
             this.generalSettingsPanel.Size = new System.Drawing.Size(622, 178);
             this.generalSettingsPanel.TabIndex = 7;
+            this.generalSettingsPanel.Paint += new System.Windows.Forms.PaintEventHandler(this.TableRows_Paint);
+            this.generalSettingsPanel.Layout += new System.Windows.Forms.LayoutEventHandler(this.TableRows_Layout);
             // 
             // minimizeOnStart
             // 
@@ -2003,6 +2007,8 @@
             this.traySettingsPanel.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 24.99813F));
             this.traySettingsPanel.Size = new System.Drawing.Size(622, 179);
             this.traySettingsPanel.TabIndex = 9;
+            this.traySettingsPanel.Paint += new System.Windows.Forms.PaintEventHandler(this.TableRows_Paint);
+            this.traySettingsPanel.Layout += new System.Windows.Forms.LayoutEventHandler(this.TableRows_Layout);
             // 
             // colortempsPanel
             // 

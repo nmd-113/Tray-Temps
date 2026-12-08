@@ -7,6 +7,7 @@ using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
+using FpsLimiter.Core;
 using TrayTemps;
 
 internal static class GameDetectionTests
@@ -21,6 +22,48 @@ internal static class GameDetectionTests
     internal static async Task Run()
     {
         _checks = 0;
+        var dx11Modules = new[] { "UnityPlayer.dll", "d3d11.dll", "dxgi.dll", "OPENGL32.dll" };
+        Check(LimiterController.SelectRequiredAdapter(name => dx11Modules.Contains(name, StringComparer.OrdinalIgnoreCase)) == 5,
+            "mixed Stranded Deep modules allow both existing DXGI and OpenGL adapters");
+        var openGlModules = new[] { "UnityPlayer.dll", "dxgi.dll", "OPENGL32.dll" };
+        Check(LimiterController.SelectRequiredAdapter(name => openGlModules.Contains(name, StringComparer.OrdinalIgnoreCase)) == 4,
+            "OpenGL games that only load DXGI for adapter enumeration keep the OpenGL requirement");
+        Check(FpsLimiterGameDetection.IsLimiterGraphicsRuntime("D3D11.DLL") &&
+            !FpsLimiterGameDetection.IsLimiterGraphicsRuntime("dxgi.dll"),
+            "renderer readiness requires a supported runtime beyond adapter enumeration");
+        var oldOsd = System.Text.Json.JsonSerializer.Deserialize<OsdConfiguration>("{}");
+        Check(!oldOsd.ShowOnlyInGames, "existing OSD settings default to unrestricted visibility");
+        oldOsd.ShowOnlyInGames = true;
+        var savedOsd = System.Text.Json.JsonSerializer.Deserialize<OsdConfiguration>(
+            System.Text.Json.JsonSerializer.Serialize(oldOsd.Clone()));
+        Check(savedOsd.ShowOnlyInGames, "game-only OSD survives cloning and JSON round trip");
+        Check(!FpsLimiterGameDetection.IsGameProcess(int.MaxValue), "OSD detection rejects a missing process safely");
+        Check(FpsLimiterGameDetection.IsInspectionDenied(new System.ComponentModel.Win32Exception(5)) &&
+            FpsLimiterGameDetection.IsInspectionDenied(new UnauthorizedAccessException()) &&
+            !FpsLimiterGameDetection.IsInspectionDenied(new System.ComponentModel.Win32Exception(299)) &&
+            !FpsLimiterGameDetection.IsInspectionDenied(new InvalidOperationException()),
+            "OSD distinguishes access denial from an incomplete read or exited process");
+        using (var dialog = new OsdSettingsDialog())
+        {
+            var tab = (TabPage)typeof(OsdSettingsDialog).GetField("presetsPage", Private).GetValue(dialog);
+            var checkBox = (CheckBox)typeof(OsdSettingsDialog).GetField("gameOnlyOsd", Private).GetValue(dialog);
+            Check(tab.Text == "General" && tab.Contains(checkBox.Parent) && !checkBox.Checked,
+                "Designer places the opt-in checkbox on the General page");
+            var hotkey = (Panel)typeof(OsdSettingsDialog).GetField("hotkeyCard", Private).GetValue(dialog);
+            Check(hotkey.Parent == checkBox.Parent && ((TableLayoutPanel)hotkey.Parent).GetRow(hotkey) >
+                ((TableLayoutPanel)checkBox.Parent).GetRow(checkBox), "Global hotkey follows the presets and game setting");
+        }
+        const string installedGame = @"C:\Steam\steamapps\common\Example\Example.exe";
+        Check(!FpsLimiterGameDetection.Evaluate(installedGame, true, null, allowGraphicsOnly: true).Eligible,
+            "OSD detection rejects an executable based on game folder alone");
+        const string dirt = @"E:\GAMES\Games\DIRT 5\game_release.exe";
+        Check(FpsLimiterGameDetection.Evaluate(dirt, true, new[] { "PartyXboxLive.dll", "d3d12.dll", "dxgi.dll" }).Eligible,
+            "DIRT 5 Xbox SDK and Direct3D 12 qualify for limiter discovery outside launcher folders");
+        Check(!FpsLimiterGameDetection.Evaluate(dirt, true, new[] { "PartyXboxLive.dll" }).Eligible,
+            "Xbox SDK alone does not qualify for limiter attachment");
+        foreach (string runtime in new[] { "ddraw.dll", "d3d8.dll", "d3d9.dll", "d3d11.dll", "d3d12.dll", "opengl32.dll", "vulkan-1.dll" })
+            Check(FpsLimiterGameDetection.Evaluate(dirt, true, new[] { runtime }, allowGraphicsOnly: true).Eligible,
+                "OSD accepts graphics evidence outside known game folders: " + runtime);
         const string custom = @"E:\GAMES\Onimusha Way of the Sword\OnimushaWotS.exe";
         Func<string[], GameDetectionDecision> classify = modules => FpsLimiterGameDetection.Evaluate(custom, true, modules);
         Check(classify(new[] { "steam_api64.dll", "d3d11.dll", "dxgi.dll" }).Eligible, "Onimusha-style custom-folder Steam game is eligible without a profile");

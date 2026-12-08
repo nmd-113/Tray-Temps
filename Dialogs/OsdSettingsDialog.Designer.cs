@@ -69,6 +69,9 @@ namespace TrayTemps
             this.pageTabs = new TrayTemps.BorderlessTabControl();
             this.presetsPage = new System.Windows.Forms.TabPage();
             this.presetsLayout = new System.Windows.Forms.TableLayoutPanel();
+            this.presetsSeparator = new System.Windows.Forms.Panel();
+            this.hotkeySeparator = new System.Windows.Forms.Panel();
+            this.gameOnlyOsd = new System.Windows.Forms.CheckBox();
             this.presetsTitle = new System.Windows.Forms.Label();
             this.presetsHelp = new System.Windows.Forms.Label();
             this.presetList = new System.Windows.Forms.ComboBox();
@@ -90,7 +93,7 @@ namespace TrayTemps
             this.metricLabelEditor = new System.Windows.Forms.TextBox();
             this.metricRowImages = new System.Windows.Forms.ImageList(this.components);
             this.metricListHint = new System.Windows.Forms.Label();
-            this.hotkeyCard = new System.Windows.Forms.Panel();
+            this.hotkeyCard = new System.Windows.Forms.TableLayoutPanel();
             this.hotkeyLabel = new System.Windows.Forms.Label();
             this.hotkeyEnabled = new System.Windows.Forms.CheckBox();
             this.appearancePage = new System.Windows.Forms.TabPage();
@@ -204,15 +207,14 @@ namespace TrayTemps
             //
             // hotkeyValue
             //
-            this.hotkeyValue.Anchor = ((System.Windows.Forms.AnchorStyles)(((System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Left)
-            | System.Windows.Forms.AnchorStyles.Right)));
+            this.hotkeyValue.Anchor = ((System.Windows.Forms.AnchorStyles)((System.Windows.Forms.AnchorStyles.Left | System.Windows.Forms.AnchorStyles.Right)));
             this.hotkeyValue.Font = new System.Drawing.Font("Microsoft Sans Serif", 7.5F);
-            this.hotkeyValue.Location = new System.Drawing.Point(214, 51);
-            this.hotkeyValue.Margin = new System.Windows.Forms.Padding(2);
+            this.hotkeyValue.Location = new System.Drawing.Point(393, 45);
+            this.hotkeyValue.Margin = new System.Windows.Forms.Padding(0, 3, 0, 3);
             this.hotkeyValue.Name = "hotkeyValue";
             this.hotkeyValue.ReadOnly = true;
             this.hotkeyValue.ShortcutsEnabled = false;
-            this.hotkeyValue.Size = new System.Drawing.Size(408, 19);
+            this.hotkeyValue.Size = new System.Drawing.Size(213, 19);
             this.hotkeyValue.TabIndex = 1;
             this.hotkeyValue.TextAlign = System.Windows.Forms.HorizontalAlignment.Center;
             this.settingsToolTip.SetToolTip(this.hotkeyValue, "Sets the shortcut that toggles OSD visibility.");
@@ -610,7 +612,7 @@ namespace TrayTemps
             this.presetsPage.Name = "presetsPage";
             this.presetsPage.Size = new System.Drawing.Size(638, 453);
             this.presetsPage.TabIndex = 0;
-            this.presetsPage.Text = "Presets";
+            this.presetsPage.Text = "General";
             //
             // presetsLayout
             //
@@ -624,18 +626,58 @@ namespace TrayTemps
             this.presetsLayout.Controls.Add(this.loadEmbeddedPreset, 1, 2);
             this.presetsLayout.Controls.Add(this.loadPresetFile, 0, 3);
             this.presetsLayout.Controls.Add(this.savePresetFile, 1, 3);
+            this.presetsLayout.Controls.Add(this.presetsSeparator, 0, 4);
+            this.presetsLayout.SetColumnSpan(this.presetsSeparator, 2);
+            this.presetsLayout.Controls.Add(this.gameOnlyOsd, 0, 5);
+            this.presetsLayout.Controls.Add(this.hotkeySeparator, 0, 6);
+            this.presetsLayout.SetColumnSpan(this.hotkeySeparator, 2);
+            this.presetsLayout.Controls.Add(this.hotkeyCard, 0, 7);
+            this.presetsLayout.SetColumnSpan(this.hotkeyCard, 2);
             this.presetsLayout.Dock = System.Windows.Forms.DockStyle.Fill;
             this.presetsLayout.Location = new System.Drawing.Point(0, 0);
             this.presetsLayout.Name = "presetsLayout";
             this.presetsLayout.Padding = new System.Windows.Forms.Padding(16);
-            this.presetsLayout.RowCount = 5;
+            this.presetsLayout.RowCount = 9;
             this.presetsLayout.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Absolute, 24F));
             this.presetsLayout.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Absolute, 76F));
             this.presetsLayout.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Absolute, 38F));
             this.presetsLayout.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Absolute, 38F));
+            this.presetsLayout.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.AutoSize));
+            this.presetsLayout.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.AutoSize));
+            this.presetsLayout.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.AutoSize));
+            this.presetsLayout.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Absolute, 74F));
             this.presetsLayout.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 100F));
             this.presetsLayout.Size = new System.Drawing.Size(638, 453);
             this.presetsLayout.TabIndex = 0;
+            //
+            // presetsSeparator
+            //
+            this.presetsSeparator.BackColor = System.Drawing.Color.FromArgb(50, 50, 50);
+            this.presetsSeparator.Dock = System.Windows.Forms.DockStyle.Top;
+            this.presetsSeparator.Margin = new System.Windows.Forms.Padding(0, 10, 0, 10);
+            this.presetsSeparator.Name = "presetsSeparator";
+            this.presetsSeparator.Size = new System.Drawing.Size(606, 1);
+            //
+            // gameOnlyOsd
+            //
+            this.gameOnlyOsd.AutoSize = true;
+            this.presetsLayout.SetColumnSpan(this.gameOnlyOsd, 2);
+            this.gameOnlyOsd.Font = new System.Drawing.Font("Microsoft Sans Serif", 8.25F);
+            this.gameOnlyOsd.Location = new System.Drawing.Point(16, 213);
+            this.gameOnlyOsd.Margin = new System.Windows.Forms.Padding(0);
+            this.gameOnlyOsd.Name = "gameOnlyOsd";
+            this.gameOnlyOsd.TabIndex = 4;
+            this.gameOnlyOsd.Text = "Auto-detect games and show OSD only in games";
+            this.gameOnlyOsd.UseVisualStyleBackColor = true;
+            this.settingsToolTip.SetToolTip(this.gameOnlyOsd, "Shows the OSD for foreground games and graphics apps.\r\nIt may also show when Windows blocks app inspection.");
+            //
+            // hotkeySeparator
+            //
+            this.hotkeySeparator.BackColor = System.Drawing.Color.FromArgb(50, 50, 50);
+            this.hotkeySeparator.Dock = System.Windows.Forms.DockStyle.Top;
+            this.hotkeySeparator.Margin = new System.Windows.Forms.Padding(0, 10, 0, 4);
+            this.hotkeySeparator.Name = "hotkeySeparator";
+            this.hotkeySeparator.Size = new System.Drawing.Size(606, 1);
             //
             // presetsTitle
             //
@@ -732,14 +774,12 @@ namespace TrayTemps
             this.metricsPageLayout.ColumnCount = 1;
             this.metricsPageLayout.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Percent, 100F));
             this.metricsPageLayout.Controls.Add(this.metricsCard, 0, 0);
-            this.metricsPageLayout.Controls.Add(this.hotkeyCard, 0, 1);
             this.metricsPageLayout.Dock = System.Windows.Forms.DockStyle.Fill;
             this.metricsPageLayout.Location = new System.Drawing.Point(0, 0);
             this.metricsPageLayout.Margin = new System.Windows.Forms.Padding(0);
             this.metricsPageLayout.Name = "metricsPageLayout";
-            this.metricsPageLayout.RowCount = 2;
+            this.metricsPageLayout.RowCount = 1;
             this.metricsPageLayout.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 100F));
-            this.metricsPageLayout.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Absolute, 90F));
             this.metricsPageLayout.Size = new System.Drawing.Size(638, 453);
             this.metricsPageLayout.TabIndex = 0;
             //
@@ -901,22 +941,30 @@ namespace TrayTemps
             // hotkeyCard
             //
             this.hotkeyCard.BackColor = System.Drawing.Color.FromArgb(((int)(((byte)(40)))), ((int)(((byte)(40)))), ((int)(((byte)(40)))));
-            this.hotkeyCard.Controls.Add(this.hotkeyLabel);
-            this.hotkeyCard.Controls.Add(this.hotkeyEnabled);
-            this.hotkeyCard.Controls.Add(this.hotkeyValue);
+            this.hotkeyCard.ColumnCount = 2;
+            this.hotkeyCard.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Percent, 65F));
+            this.hotkeyCard.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Percent, 35F));
+            this.hotkeyCard.Controls.Add(this.hotkeyLabel, 0, 0);
+            this.hotkeyCard.SetColumnSpan(this.hotkeyLabel, 2);
+            this.hotkeyCard.Controls.Add(this.hotkeyEnabled, 0, 1);
+            this.hotkeyCard.Controls.Add(this.hotkeyValue, 1, 1);
             this.hotkeyCard.Dock = System.Windows.Forms.DockStyle.Fill;
-            this.hotkeyCard.Location = new System.Drawing.Point(0, 363);
+            this.hotkeyCard.Location = new System.Drawing.Point(16, 245);
             this.hotkeyCard.Margin = new System.Windows.Forms.Padding(0);
             this.hotkeyCard.Name = "hotkeyCard";
-            this.hotkeyCard.Size = new System.Drawing.Size(638, 90);
-            this.hotkeyCard.TabIndex = 2;
+            this.hotkeyCard.RowCount = 2;
+            this.hotkeyCard.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Absolute, 36F));
+            this.hotkeyCard.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Absolute, 38F));
+            this.hotkeyCard.Size = new System.Drawing.Size(606, 74);
+            this.hotkeyCard.TabIndex = 5;
             //
             // hotkeyLabel
             //
             this.hotkeyLabel.AutoSize = true;
+            this.hotkeyLabel.Anchor = System.Windows.Forms.AnchorStyles.Left;
             this.hotkeyLabel.Font = new System.Drawing.Font("Microsoft Sans Serif", 9F, System.Drawing.FontStyle.Bold, System.Drawing.GraphicsUnit.Point, ((byte)(0)));
-            this.hotkeyLabel.Location = new System.Drawing.Point(16, 14);
-            this.hotkeyLabel.Margin = new System.Windows.Forms.Padding(2, 0, 2, 0);
+            this.hotkeyLabel.Location = new System.Drawing.Point(0, 10);
+            this.hotkeyLabel.Margin = new System.Windows.Forms.Padding(0);
             this.hotkeyLabel.Name = "hotkeyLabel";
             this.hotkeyLabel.Size = new System.Drawing.Size(300, 15);
             this.hotkeyLabel.TabIndex = 0;
@@ -926,9 +974,10 @@ namespace TrayTemps
             // hotkeyEnabled
             //
             this.hotkeyEnabled.AutoSize = true;
+            this.hotkeyEnabled.Anchor = System.Windows.Forms.AnchorStyles.Left;
             this.hotkeyEnabled.Font = new System.Drawing.Font("Microsoft Sans Serif", 7.5F);
-            this.hotkeyEnabled.Location = new System.Drawing.Point(18, 52);
-            this.hotkeyEnabled.Margin = new System.Windows.Forms.Padding(2);
+            this.hotkeyEnabled.Location = new System.Drawing.Point(0, 46);
+            this.hotkeyEnabled.Margin = new System.Windows.Forms.Padding(0);
             this.hotkeyEnabled.Name = "hotkeyEnabled";
             this.hotkeyEnabled.Size = new System.Drawing.Size(122, 17);
             this.hotkeyEnabled.TabIndex = 0;
@@ -1790,7 +1839,7 @@ namespace TrayTemps
             this.presetsNavButton.Size = new System.Drawing.Size(130, 45);
             this.presetsNavButton.TabIndex = 1;
             this.presetsNavButton.Tag = "TrayTemps.Font.ExtraBold";
-            this.presetsNavButton.Text = "Presets";
+            this.presetsNavButton.Text = "General";
             this.presetsNavButton.TextAlign = System.Drawing.ContentAlignment.MiddleLeft;
             this.presetsNavButton.UseVisualStyleBackColor = false;
             this.presetsNavButton.Click += new System.EventHandler(this.PresetsNavButton_Click);
@@ -1929,7 +1978,7 @@ namespace TrayTemps
         private System.Windows.Forms.ComboBox frameTimeGraphHeightValue;
         private System.Windows.Forms.Label groupedValuesGapLabel;
         private System.Windows.Forms.ComboBox groupedValuesGapPercent;
-        private System.Windows.Forms.Panel hotkeyCard;
+        private System.Windows.Forms.TableLayoutPanel hotkeyCard;
         private System.Windows.Forms.Label displayOrderLabel;
         private System.Windows.Forms.Button saveBtn;
         private System.Windows.Forms.Label positionLabel;
@@ -1954,6 +2003,9 @@ namespace TrayTemps
         private System.Windows.Forms.Label columnsLabel;
         private System.Windows.Forms.TabPage presetsPage;
         private System.Windows.Forms.TableLayoutPanel presetsLayout;
+        private System.Windows.Forms.Panel presetsSeparator;
+        private System.Windows.Forms.Panel hotkeySeparator;
+        private System.Windows.Forms.CheckBox gameOnlyOsd;
         private System.Windows.Forms.Label presetsTitle;
         private System.Windows.Forms.Label presetsHelp;
         private System.Windows.Forms.ComboBox presetList;

@@ -115,6 +115,7 @@ namespace TrayTemps
         private bool _hasExplicitLabelValueSpacing;
 
         public bool Enabled { get; set; }
+        public bool ShowOnlyInGames { get; set; }
         public OsdPosition Position { get; set; } = OsdPosition.TopRight;
         public bool ShowCpu { get; set; } = true;
         public bool ShowGpu { get; set; } = true;

@@ -1,6 +1,6 @@
 # TrayTemps
 
-**Version 2.5.1.1** · [Changelog](CHANGELOG.md)
+**Version 2.5.1.2** · [Changelog](CHANGELOG.md)
 
 TrayTemps is a lightweight Windows utility for monitoring **CPU and GPU temperatures in the system tray**. Its main window shows temperatures, system load and hardware details, with an optional on-screen display (OSD), FPS counter and game FPS limiter.
 
@@ -25,7 +25,7 @@ TrayTemps is a lightweight Windows utility for monitoring **CPU and GPU temperat
 
 1. Download `TrayTemps.exe` from the [Releases page](https://github.com/nmd-113/Tray-Temps/releases) and run it. No installation is required.
 2. Open **Settings** to choose sensors, tray icons, colors and the update interval.
-3. Enable **OSD** and open its gear button to choose metrics, appearance, layout and presets. OSD is off by default.
+3. Enable **OSD** and open its gear button to choose metrics, appearance and layout. The **General** tab contains presets, game detection and the OSD hotkey. OSD is off by default.
 4. Enable **FPS limiter** to access its gear button and configure caps and profiles. The limiter is off by default.
 
 ## On-screen display
@@ -52,11 +52,13 @@ FPS, average FPS and 1% Low reserve three digits; frametime reserves `xxx.xx ms`
 
 ### Presets
 
-In **Presets**, choose **Classic stack**, **Horizontal dashboard**, **Minimal transparent**, or **Spectrum stack**, or load/save a custom JSON preset.
+Under **General → OSD Presets**, choose **Classic stack**, **Horizontal dashboard**, **Minimal transparent**, or **Spectrum stack**, or load/save a custom JSON preset.
 
 **Spectrum stack** combines colored labels, a clock, CPU/GPU groups, RAM/VRAM, separate FPS/average and 1% Low/frametime groups, and a 160 × 30 frametime graph in a single column over translucent black. Its FPS refresh interval is the minimum **0.25 seconds**.
 
-Fresh settings start with CPU/GPU temperatures selected, white 10 pt labels and values, and OSD off. Presets are loaded explicitly and preserve the current OSD enable state and shortcut. With OSD enabled, changes preview live; click **Save** to apply them or close the dialog to discard them.
+Fresh settings start with CPU/GPU temperatures selected, white 10 pt labels and values, and OSD off. Presets preserve the current OSD enable state, shortcut and game detection preference. With OSD enabled, layout changes preview live. Click **Save** to apply changes or close the dialog to discard them.
+
+Enable **Auto-detect games and show OSD only in games** to hide the OSD outside recognized foreground games and other graphics apps. Some desktop apps may qualify, including apps Windows prevents TrayTemps from inspecting. The OSD remains available for preview in settings. True exclusive fullscreen can hide the desktop OSD, so use borderless mode if you need it.
 
 ### FPS statistics and frametime
 
@@ -88,7 +90,8 @@ Games in custom folders can also be detected through recognized game SDK and gra
 - For Vulkan, enable the limiter **before launching the game** and run the game without administrator rights. TrayTemps itself may run elevated.
 - 32-bit attachment and elevated Vulkan targets are unsupported. Protected/anti-cheat games have not been verified.
 - Turning the limiter off removes its Vulkan registrations and releases ownership. Games that already loaded the layer continue in pass-through mode.
-- A rejected game leaves the previous target active. Repeated attempts to inject a rejected process are suppressed; restart that game or toggle the limiter off and on to retry.
+- The limiter can retry once after a completed renderer initialization failure. Other attachment failures may require restarting the game or toggling the limiter. A rejected candidate normally leaves the previous target active.
+- Attachment status shows the requested FPS cap. Use an in-game counter to verify the measured frame rate.
 - When a game already has a different limiter engine loaded, restart the game before attaching the new engine.
 
 ## Hardware access
@@ -116,6 +119,8 @@ Full uninstall removes the verified installed executable, startup task, desktop 
 
 ![TrayTemps OSD Settings Window & FPS limiter Window](https://www.naetech.ro/wp-content/uploads/2024/traytemps/OSD-FPS.png?v=2.5.1.1)
 
+![TrayTemps OSD Appearance tab](docs/screenshots/osd-appearance.png)
+
 ### Tray Icons & Tray Menu
 
 ![TrayTemps Tray Icons & Tray Menu](https://www.naetech.ro/wp-content/uploads/2024/traytemps/Tray-Icons.png?v=2.5.1.1)
@@ -124,9 +129,9 @@ Full uninstall removes the verified installed executable, startup task, desktop 
 
 ![TrayTemps hardware information](https://www.naetech.ro/wp-content/uploads/2024/traytemps/HW-Dialog-and-Performance-History.png?v=2.5.1.1)
 
-### OSD Profiles
+### OSD General Settings
 
-![TrayTemps OSD Profiles](https://www.naetech.ro/wp-content/uploads/2024/traytemps/OSD-Profiles.png?v=2.5.1.1)
+![TrayTemps OSD General tab with presets, game detection and the global hotkey](docs/screenshots/osd-general.png)
 
 ## Build from source
 

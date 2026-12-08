@@ -1,5 +1,29 @@
 # Changelog
 
+## 2.5.1.2
+
+### Added
+
+- Optional foreground game detection for OSD visibility, with support for common graphics runtimes and a fallback when Windows denies inspection.
+
+### Changed
+
+- Renamed the OSD Presets tab to General and moved Global hotkey there alongside presets and game detection.
+- Added subtle row separators to the main Settings and Components Info panels.
+- Improved automatic FPS limiter discovery for games such as DIRT 5, and made Direct3D and OpenGL adapter checks use one module enumeration.
+
+### Fixed
+
+- Preserved the main window layout and saved size when moving between displays with different DPI or restoring from the tray after switching displays.
+- Recalculated OSD position and background size when the active display or its working area changes.
+- Paused hidden OSD graph updates and reused the FPS capture session across game focus changes. Performance History continues collecting when enabled.
+- Added one automatic retry for a completed limiter renderer initialization failure while the same game is eligible.
+
+### Known limitations
+
+- True exclusive fullscreen can hide the desktop OSD. Use borderless mode when you need the overlay.
+- Limiter attachment reports the requested cap. Actual frame pacing depends on the game, renderer and driver.
+
 ## 2.5.1.1
 
 ### Added

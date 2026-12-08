@@ -321,6 +321,13 @@ namespace TrayTemps
                 _missingForegroundSamples = 0;
             }
 
+            SetTargetProcess(processId);
+        }
+
+        internal void PauseForegroundCapture() => SetTargetProcess(0);
+
+        private void SetTargetProcess(int processId)
+        {
             if (Volatile.Read(ref _targetProcessId) == processId)
                 return;
 

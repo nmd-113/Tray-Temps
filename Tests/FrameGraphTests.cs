@@ -318,24 +318,40 @@ internal static class FrameGraphTests
             Set(monitor, "_running", true); Set(monitor, "_targetGeneration", 1); Set(monitor, "_targetProcessId", 123456789);
             monitor.SetFrameStatisticsEnabled(false, true);
             var window = (FrameTimeWindow)Get(Get(monitor, "_frameTimes"), "Primary");
-            long now = Stopwatch.GetTimestamp(), time = now - Stopwatch.Frequency * 2;
-            window.Reset(1, time);
-            for (int i = 0; i < 120; i++) window.Add(time += Stopwatch.Frequency / 60, 1);
-            Set(monitor, "_lastPresentTimestamp", now); Set(monitor, "_latestFps", 111);
             Set(host, "_fpsMonitor", monitor); Set(host, "_osdConfiguration", config);
             var enabled = (CheckBox)host.Controls.Find("osdEnable", true).Single(); enabled.Checked = true;
+            // Start the synthetic sample after the real foreground update used
+            // when the FPS timer starts.
+            Call(host, "SynchronizeFrameCapture");
             Call(host, "UpdateOsd", null, null);
+            monitor.UpdateTargetProcess(123456789);
+            int generation = monitor.TargetGeneration;
+            long now = Stopwatch.GetTimestamp(), time = now - Stopwatch.Frequency * 2;
+            Set(monitor, "_lastPresentTimestamp", now);
+            Set(monitor, "_latestFps", 111);
+            // Select the stream first, then seed its current generation.
+            monitor.GetFrameStatistics(10000, false);
+            window.Reset(generation, time);
+            for (int i = 0; i < 120; i++) window.Add(time += Stopwatch.Frequency / 60, generation);
+            Call(host, "ReadFrameStatistics", config, true);
+            Call(host, "BeginFrameOsdRefresh", config, now);
+            Call(host, "RefreshFpsOsdMetric", config, false);
             Check(((Timer)Get(host, "_fpsTimer")).Interval == MainForm.FrameGraphRefreshIntervalMilliseconds,
                 "only a visible frametime graph selects the fast presentation timer");
             var fps = Metric(host, "Fps"); var graph = Metric(host, "FrameTimeGraph");
-            Set(host, "_lastFpsOsdRefresh", now); Set(host, "_lastFpsForegroundRefresh", now);
-            Set(host, "_lastFrameStatisticsRefresh", now + Stopwatch.Frequency);
+            Check(fps.Value == "111", "synthetic frame count reaches the OSD before graph ticks (actual " + fps.Value + ")");
+            long tickStart = Stopwatch.GetTimestamp();
+            Set(host, "_lastFpsOsdRefresh", tickStart);
+            Set(host, "_lastFpsForegroundRefresh", long.MaxValue);
+            Set(host, "_lastFrameStatisticsRefresh", long.MaxValue);
             Set(monitor, "_latestFps", 222);
             for (int i = 0; i < 5; i++) { Thread.Sleep(5); Call(host, "FpsTimer_Tick", null, EventArgs.Empty); }
             Check(ReferenceEquals(fps, Metric(host, "Fps")) && Metric(host, "Fps").Value == "111",
-                "graph animation cannot bypass the selected ten-second numeric refresh");
+                "graph animation cannot bypass the selected ten-second numeric refresh (actual " + Metric(host, "Fps").Value + ")");
             Check(ReferenceEquals(graph.Graph, Metric(host, "FrameTimeGraph").Graph) && graph.GraphOffset != Metric(host, "FrameTimeGraph").GraphOffset,
-                "graph motion continues between capture snapshots without allocating another sample array");
+                $"graph motion continues between capture snapshots without allocating another sample array " +
+                $"(same samples: {ReferenceEquals(graph.Graph, Metric(host, "FrameTimeGraph").Graph)}, " +
+                $"offsets: {graph.GraphOffset} / {Metric(host, "FrameTimeGraph").GraphOffset})");
             host.SetHistoryRecording(true); Call(host, "FpsTimer_Tick", null, EventArgs.Empty);
             var history = (PerformanceHistory)Get(host, "_history");
             int count = history.Snapshot("Fps", history.LastTime, 1).Length;
@@ -346,6 +362,22 @@ internal static class FrameGraphTests
             Call(host, "FpsTimer_Tick", null, EventArgs.Empty);
             Check(history.Snapshot("Fps", history.LastTime, 1).Last().Value == 333 && Metric(host, "Fps").Value == "111",
                 "history still collects current values independently of held numeric text");
+            config.ShowOnlyInGames = true;
+            ((OsdOverlay)Get(host, "_osdOverlay")).Hide();
+            Call(host, "FpsTimer_Tick", null, EventArgs.Empty);
+            Check(ReferenceEquals(monitor, Get(host, "_fpsMonitor")) && ((Timer)Get(host, "_fpsTimer")).Interval == 250 &&
+                !((OsdOverlay)Get(host, "_osdOverlay")).Visible,
+                "game-only hidden OSD keeps history cadence without reappearing on an FPS tick");
+            host.SetHistoryRecording(false);
+            Check(ReferenceEquals(monitor, Get(host, "_fpsMonitor")) && !((Timer)Get(host, "_fpsTimer")).Enabled &&
+                (int)Get(monitor, "_targetProcessId") == 0,
+                "hidden game-only OSD pauses the frame target and timer while keeping the session ready");
+            ((OsdOverlay)Get(host, "_osdOverlay")).Show();
+            Call(host, "SynchronizeFrameCapture");
+            Check(ReferenceEquals(monitor, Get(host, "_fpsMonitor")) && ((Timer)Get(host, "_fpsTimer")).Enabled &&
+                ((Timer)Get(host, "_fpsTimer")).Interval == MainForm.FrameGraphRefreshIntervalMilliseconds,
+                "showing the OSD resumes fast graph cadence using the same session");
+            host.SetHistoryRecording(true);
             enabled.Checked = false;
             Check(ReferenceEquals(monitor, Get(host, "_fpsMonitor")) && ((Timer)Get(host, "_fpsTimer")).Interval == 250,
                 "OSD OFF removes fast presentation while preserving requested background capture");

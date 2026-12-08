@@ -7,7 +7,7 @@ namespace TrayTemps
 {
     internal static class FpsLimiterPayloads
     {
-        internal const string EngineVersion = "1.0.0-6AE216F0574A";
+        internal const string EngineVersion = "1.0.0-81B64ADE616F";
         internal static string ExtractNative()
         {
             string root = Path.Combine(GetCacheDirectory(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData)), EngineVersion, "native");

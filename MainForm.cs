@@ -52,6 +52,7 @@ namespace TrayTemps
         private Computer _computer;
         private readonly Timer _tempTimer = new Timer();
         private readonly Timer _fpsTimer = new Timer();
+        private readonly Timer _osdGameTimer = new Timer { Interval = 250 };
 
         private List<IHardware> _cpuHardwares;
         private IHardware _selectedCpuHardware;
@@ -84,6 +85,10 @@ namespace TrayTemps
         private bool _storageFallbackDiskQuerySucceeded;
         private OsdConfiguration _osdConfiguration = OsdConfiguration.CreateAppDefault();
         private OsdConfiguration _osdPreviewConfiguration;
+        private Task<bool> _osdGameInspection;
+        private int _osdGameProcessId;
+        private long _osdGameInspectionAt;
+        private bool _osdGameDetected;
         private OsdOverlay _osdOverlay;
         private OsdSettingsDialog _osdSettingsDialog;
         private ForegroundFpsMonitor _fpsMonitor;
@@ -186,6 +191,7 @@ namespace TrayTemps
         private bool _dpiMonitoringReady;
         private bool _dpiRestartPending;
         private bool _windowMoveResizeActive;
+        private bool _osdDisplayRefreshPending;
         private DpiRestartRequest? _deferredDpiRestart;
 
         private Font _trayFont;
@@ -379,6 +385,7 @@ namespace TrayTemps
                 return;
 
             _fpsTimer.Tick += FpsTimer_Tick;
+            _osdGameTimer.Tick += OsdGameTimer_Tick;
 
             if (initialPageIndex >= 0 && initialPageIndex < mainTabControl.TabCount)
                 mainTabControl.SelectedIndex = initialPageIndex;
@@ -438,7 +445,9 @@ namespace TrayTemps
                 RefreshCurrentDpiScale();
                 ClampInitialBoundsToWorkingArea();
                 _dpiMonitoringReady = true;
-                RememberNormalWindowBounds();
+                // Startup can go straight to the tray before the form is visible.
+                // Keep the loaded size before Windows can move the hidden window.
+                _lastNormalWindowBounds = Bounds;
                 CacheDisplaySettings();
 
                 if (!PromptForElevationAtStartupIfNeeded())
@@ -533,6 +542,34 @@ namespace TrayTemps
                 RememberNormalWindowBounds();
         }
 
+        protected override void OnDpiChanged(DpiChangedEventArgs e)
+        {
+            // The replacement process lays out the controls at the destination DPI.
+            // Scaling this window during the native drag can leave its children clipped.
+            if (_dpiMonitoringReady && e.DeviceDpiNew != e.DeviceDpiOld)
+                e.Cancel = true;
+            base.OnDpiChanged(e);
+        }
+
+        private void QueueOsdDisplayRefresh()
+        {
+            if (_osdDisplayRefreshPending || _osdOverlay == null || !IsHandleCreated ||
+                _isShutdownInitiated || _resourcesDisposed)
+                return;
+
+            _osdDisplayRefreshPending = true;
+            BeginInvoke((MethodInvoker)delegate
+            {
+                _osdDisplayRefreshPending = false;
+                if (_isShutdownInitiated || _resourcesDisposed || _osdOverlay == null ||
+                    _osdOverlay.IsDisposed || !_osdOverlay.Visible || _lastOsdMetrics == null)
+                    return;
+
+                _osdOverlay.UpdateDisplay(_osdPreviewConfiguration ?? _osdConfiguration,
+                    _lastOsdMetrics, Screen.FromControl(this).WorkingArea, refreshPlacement: true);
+            });
+        }
+
         private void QueueDpiRestart(DpiRestartRequest request)
         {
             if (_dpiRestartPending || IsDisposed || _isShutdownInitiated || _resourcesDisposed)
@@ -572,6 +609,8 @@ namespace TrayTemps
                 if (!await PrepareFpsLimiterForRestartAsync())
                 {
                     _dpiRestartPending = false;
+                    if (!IsDisposed && !_isShutdownInitiated && !_resourcesDisposed)
+                        RecoverWindowAfterDpiRestart(request, startHidden);
                     return;
                 }
 
@@ -579,18 +618,7 @@ namespace TrayTemps
                 {
                     _dpiRestartPending = false;
                     ResumeFpsLimiterAfterCancelledRestart();
-                    _dpiScale = request.NewDpi / 96f;
-
-                    if (_explicitShowPending)
-                    {
-                        _explicitShowPending = false;
-                        ShowWindow();
-                    }
-                    else if (!startHidden)
-                    {
-                        RestoreInitialWindowDisplay();
-                    }
-
+                    RecoverWindowAfterDpiRestart(request, startHidden);
                     return;
                 }
 
@@ -598,6 +626,25 @@ namespace TrayTemps
                 Hide();
                 Close();
             });
+        }
+
+        private void RecoverWindowAfterDpiRestart(DpiRestartRequest request, bool startHidden)
+        {
+            _dpiScale = request.NewDpi / 96f;
+            if (!startHidden && Visible && WindowState == FormWindowState.Normal &&
+                _lastNormalWindowBounds.HasValue)
+            {
+                Bounds = _lastNormalWindowBounds.Value;
+                ClampInitialBoundsToWorkingArea();
+            }
+
+            PerformLayout();
+            Invalidate(true);
+
+            if (_explicitShowPending)
+                ShowWindow();
+            else if (!startHidden)
+                RestoreInitialWindowDisplay();
         }
 
         private static Rectangle ScaleWindowBounds(Rectangle bounds, int oldDpi, int newDpi)
@@ -617,6 +664,9 @@ namespace TrayTemps
             const int WM_NCHITTEST = 0x84;
             const int WM_ENTERSIZEMOVE = 0x0231;
             const int WM_EXITSIZEMOVE = 0x0232;
+            const int WM_DISPLAYCHANGE = 0x007E;
+            const int WM_SETTINGCHANGE = 0x001A;
+            const int SPI_SETWORKAREA = 0x002F;
             const int HTLEFT = 10, HTRIGHT = 11, HTTOP = 12, HTTOPLEFT = 13;
             const int HTTOPRIGHT = 14, HTBOTTOM = 15, HTBOTTOMLEFT = 16;
 
@@ -657,7 +707,10 @@ namespace TrayTemps
                                       newDpi > 0 &&
                                       Math.Abs(newDpi - (_dpiScale * 96f)) >= 1f;
             bool restartHidden = ShouldDpiRestartHidden;
-            Rectangle? normalBounds = WindowState == FormWindowState.Normal && Visible
+            // While restoring from the tray, Windows may have already resized the
+            // live window. The saved normal bounds still belong to oldDpi.
+            Rectangle? normalBounds = !_restoreLastWindowBoundsWhenShown &&
+                WindowState == FormWindowState.Normal && Visible
                 ? Bounds
                 : _lastNormalWindowBounds;
             Rectangle? suggestedBounds = dpiActuallyChanged && !restartHidden && m.LParam != IntPtr.Zero
@@ -669,6 +722,10 @@ namespace TrayTemps
                 : (DpiRestartRequest?)null;
 
             base.WndProc(ref m);
+
+            if (m.Msg == WM_DISPLAYCHANGE ||
+                (m.Msg == WM_SETTINGCHANGE && m.WParam == new IntPtr(SPI_SETWORKAREA)))
+                QueueOsdDisplayRefresh();
 
             if (m.Msg == WM_DPICHANGED)
             {
@@ -1469,7 +1526,8 @@ namespace TrayTemps
 
         private void RememberNormalWindowBounds()
         {
-            if (!Visible || _restoreLastWindowBoundsWhenShown || WindowState != FormWindowState.Normal)
+            if (!Visible || _restoreLastWindowBoundsWhenShown || _dpiRestartPending ||
+                WindowState != FormWindowState.Normal)
                 return;
 
             Rectangle bounds = Bounds;
@@ -2956,9 +3014,35 @@ namespace TrayTemps
                 colortempsPanel);
             ApplyBackColor(theme.SurfaceBack, osdPanel, fpsLimiterPanel);
             ApplyBackColor(subtleSeparator, cpuLoadSeparator, gpuLoadSeparator);
+            mainComponentsPanel.Invalidate();
+            generalSettingsPanel.Invalidate();
+            traySettingsPanel.Invalidate();
             ApplyBackColor(loadTrackColor, cpuLoadTrack, gpuLoadTrack);
             ApplyBackColor(theme.NavBack, mainMenu, AppDataPnl);
             ApplyBackColor(theme.Accent, divider1, divider2, divider3, sidepanelHome, sidepanelSettings, sidepanelAbout);
+        }
+
+        private void TableRows_Layout(object sender, LayoutEventArgs e)
+        {
+            ((TableLayoutPanel)sender).Invalidate();
+        }
+
+        private void TableRows_Paint(object sender, PaintEventArgs e)
+        {
+            var table = (TableLayoutPanel)sender;
+            Rectangle area = table.DisplayRectangle;
+            int[] heights = table.GetRowHeights();
+            int thickness = Math.Max(1, (int)Math.Round(table.DeviceDpi / 96f));
+            int y = area.Top;
+
+            using (var brush = new SolidBrush(cpuLoadSeparator.BackColor))
+            {
+                for (int row = 0; row < heights.Length - 1; row++)
+                {
+                    y += heights[row];
+                    e.Graphics.FillRectangle(brush, area.Left, y - thickness, area.Width, thickness);
+                }
+            }
         }
 
         private void ApplyThemeToLabels(ThemePalette theme)
@@ -4202,11 +4286,28 @@ namespace TrayTemps
                 return;
             }
 
+            OsdConfiguration displayConfiguration = _osdPreviewConfiguration ?? _osdConfiguration;
+            bool restrictToGames = displayConfiguration.ShowOnlyInGames && _osdSettingsDialog == null;
+            if (_osdGameTimer.Enabled != restrictToGames)
+                _osdGameTimer.Enabled = restrictToGames;
+            if (restrictToGames && !IsForegroundOsdGame())
+            {
+                if (_osdOverlay != null && !_osdOverlay.IsDisposed && _osdOverlay.Visible)
+                {
+                    _osdOverlay.Hide();
+                    _lastFpsOsdRefresh = 0;
+                }
+                SynchronizeFrameCapture();
+                return;
+            }
+
             if (_osdOverlay == null || _osdOverlay.IsDisposed)
                 _osdOverlay = new OsdOverlay();
 
-            OsdConfiguration displayConfiguration = _osdPreviewConfiguration ?? _osdConfiguration;
-            SynchronizeFrameCapture();
+            bool resumeGameCapture = displayConfiguration.ShowOnlyInGames && !_osdOverlay.Visible;
+            if (!resumeGameCapture)
+                SynchronizeFrameCapture();
+
             long now = Stopwatch.GetTimestamp();
             if (FrameOsdRefreshDue(displayConfiguration, now))
             {
@@ -4226,6 +4327,45 @@ namespace TrayTemps
 
             if (!_osdOverlay.Visible)
                 _osdOverlay.Show();
+
+            if (resumeGameCapture)
+                SynchronizeFrameCapture();
+        }
+
+        private void OsdGameTimer_Tick(object sender, EventArgs e)
+        {
+            if (_isShutdownInitiated || _resourcesDisposed || !osdEnable.Checked ||
+                !EffectiveOsd.ShowOnlyInGames || _osdSettingsDialog != null)
+                return;
+
+            bool visible = _osdOverlay != null && !_osdOverlay.IsDisposed && _osdOverlay.Visible;
+            if (visible != IsForegroundOsdGame())
+                UpdateOsd(GetCurrentKnownTemperature(_cpuTempSensor), GetCurrentKnownTemperature(_gpuTempSensor));
+        }
+
+        private bool IsForegroundOsdGame()
+        {
+            int pid = FpsLimiterGameDetection.GetForegroundCandidate();
+            if (pid != _osdGameProcessId)
+                _osdGameDetected = false;
+            if (pid == 0)
+                return false;
+
+            long now = Stopwatch.GetTimestamp();
+            if (_osdGameProcessId == pid && _osdGameInspection?.Status == TaskStatus.RanToCompletion)
+                _osdGameDetected = _osdGameInspection.Result;
+
+            if (_osdGameInspection == null || (_osdGameInspection.IsCompleted &&
+                (_osdGameProcessId != pid || now - _osdGameInspectionAt >= 5 * Stopwatch.Frequency)))
+            {
+                // Keep one read-only inspection in flight. A game can load its
+                // engine after the first sample, so recheck a stable foreground PID.
+                _osdGameProcessId = pid;
+                _osdGameInspectionAt = now;
+                _osdGameInspection = Task.Run(() => FpsLimiterGameDetection.IsGameProcess(pid));
+            }
+
+            return _osdGameProcessId == pid && _osdGameDetected;
         }
 
         private List<OsdMetric> BuildOsdMetrics(
@@ -4462,6 +4602,7 @@ namespace TrayTemps
 
         private void CloseOsdOverlay()
         {
+            _osdGameTimer.Stop();
             if (HistoryRecording) MarkDisabledHistoryMetrics(EffectiveOsd);
             if (HistoryNeedsFrames) SynchronizeFrameCapture(); else StopFpsMonitoring();
             _lastOsdMetrics = null;
@@ -4505,7 +4646,10 @@ namespace TrayTemps
             if (_fpsTimer.Interval != safeInterval)
                 _fpsTimer.Interval = safeInterval;
             if (!_fpsTimer.Enabled)
+            {
+                _fpsMonitor?.UpdateForegroundProcess();
                 _fpsTimer.Start();
+            }
 
             if (_fpsMonitor == null)
             {
@@ -4552,7 +4696,8 @@ namespace TrayTemps
             if (_fpsMonitor == null) return;
 
             long now = Stopwatch.GetTimestamp();
-            bool graphVisible = osdEnable.Checked && displayConfiguration.ShowFrameTimeGraph;
+            bool osdVisible = OsdNeedsFrameCapture;
+            bool graphVisible = osdVisible && displayConfiguration.ShowFrameTimeGraph;
             // Smooth graph presentation does not need faster foreground polling,
             // history sampling, numeric updates or ETW flushes on every paint.
             if (!graphVisible || _lastFpsForegroundRefresh == 0 ||
@@ -4562,7 +4707,7 @@ namespace TrayTemps
                 _lastFpsForegroundRefresh = now;
             }
             _fpsMonitor.FlushIfNeeded(graphVisible ? FrameGraphCaptureIntervalMilliseconds : intervalMilliseconds);
-            bool refreshOsd = osdEnable.Checked && FrameOsdRefreshDue(displayConfiguration, now);
+            bool refreshOsd = osdVisible && FrameOsdRefreshDue(displayConfiguration, now);
             bool recordHistory = HistoryRecording && (_lastFrameHistoryRefresh == 0 ||
                 (now - _lastFrameHistoryRefresh) * 1000d / Stopwatch.Frequency >= 250);
             if (!graphVisible || refreshOsd || recordHistory || _lastFrameStatisticsRefresh == 0 ||
@@ -4570,7 +4715,7 @@ namespace TrayTemps
                 ReadFrameStatistics(displayConfiguration, graphVisible);
             // A stream reset must clear old displayed values without waiting for
             // their normal refresh interval. Capture and history keep their own rate.
-            refreshOsd |= osdEnable.Checked && FrameOsdRefreshDue(displayConfiguration, now);
+            refreshOsd |= osdVisible && FrameOsdRefreshDue(displayConfiguration, now);
             if (recordHistory)
             {
                 RecordFrameHistory(displayConfiguration);
@@ -4590,7 +4735,7 @@ namespace TrayTemps
 
         private void RefreshFpsOsdMetric(OsdConfiguration configuration, bool graphOnly = false)
         {
-            if (_osdOverlay == null || _osdOverlay.IsDisposed || _lastOsdMetrics == null) return;
+            if (_osdOverlay == null || _osdOverlay.IsDisposed || !_osdOverlay.Visible || _lastOsdMetrics == null) return;
             for (int row = 0; row < _lastOsdMetrics.Count; row++)
             {
                 OsdMetric current = _lastOsdMetrics[row];
@@ -4609,7 +4754,6 @@ namespace TrayTemps
                 }
             }
             _osdOverlay.UpdateDisplay(configuration, _lastOsdMetrics, Screen.FromControl(this).WorkingArea);
-            if (!_osdOverlay.Visible) _osdOverlay.Show();
         }
         private decimal GetEffectiveFpsRefreshIntervalSeconds(OsdConfiguration configuration)
         {
@@ -6135,6 +6279,8 @@ namespace TrayTemps
             {
                 _fpsTimer.Tick -= FpsTimer_Tick;
                 _fpsTimer.Dispose();
+                _osdGameTimer.Tick -= OsdGameTimer_Tick;
+                _osdGameTimer.Dispose();
             }
             catch (Exception ex)
             {

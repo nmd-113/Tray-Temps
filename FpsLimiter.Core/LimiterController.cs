@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.IO.MemoryMappedFiles;
+using System.Linq;
 using System.Runtime.InteropServices;
 using System.Security.AccessControl;
 using System.Security.Principal;
@@ -63,7 +64,9 @@ namespace FpsLimiter.Core
                     // Bootstrap with pacing disabled. The old target and its heartbeat
                     // remain intact until the candidate has initialized successfully.
                     WriteView(candidateView, processId, fps, false);
-                    uint required = GetRequiredAdapters(processId);
+                    var modules = new HashSet<string>(process.Modules.Cast<ProcessModule>().Select(module => module.ModuleName),
+                        StringComparer.OrdinalIgnoreCase);
+                    uint required = SelectRequiredAdapter(modules.Contains);
                     if (required != 8) inject(process, dll, required);
                     if (process.HasExited) throw new InvalidOperationException("The candidate exited during attachment.");
                     if (enabled && !vulkanLayerPrepared) StartGlobalVulkan(fps, nativeDll);
@@ -199,12 +202,17 @@ namespace FpsLimiter.Core
             catch (NotSupportedException) { return false; }
             catch (PathTooLongException) { return false; }
         }
-        private static uint GetRequiredAdapters(int pid)
+        internal static uint SelectRequiredAdapter(Func<string, bool> hasModule)
         {
-            if (FindRemoteModule(pid, "vulkan-1.dll") != IntPtr.Zero) return 8;
-            if (FindRemoteModule(pid, "d3d9.dll") != IntPtr.Zero) return 2;
-            if (FindRemoteModule(pid, "opengl32.dll") != IntPtr.Zero) return 4;
-            return 1; // DXGI (D3D10/11/12); unknown renderers must not succeed via GDI alone.
+            if (hasModule("vulkan-1.dll")) return 8;
+            // Some DXGI games load OpenGL for optional features. Conversely,
+            // DXGI alone can be loaded by games merely to enumerate adapters.
+            uint adapters = 0;
+            if (hasModule("d3d11.dll") || hasModule("d3d12.dll") ||
+                hasModule("d3d10.dll") || hasModule("d3d10_1.dll")) adapters |= 1;
+            if (hasModule("d3d9.dll")) adapters |= 2;
+            if (hasModule("opengl32.dll")) adapters |= 4;
+            return adapters == 0 ? 1u : adapters;
         }
         private static bool Is64Bit(IntPtr process)
         {
@@ -261,19 +269,27 @@ namespace FpsLimiter.Core
                     long offset = init.ToInt64() - localModule.ToInt64(); IntPtr remoteInit = new IntPtr(remoteModule.ToInt64() + offset);
                     // Bootstrap dependencies pollute later module-based API detection.
                     // A reused engine remembers which adapters it initialized.
-                    IntPtr initThread = CreateRemoteThread(h, IntPtr.Zero, 0, remoteInit, reused ? IntPtr.Zero : (IntPtr)required, 0, IntPtr.Zero);
+                    uint request = reused ? required | 0x100u : required;
+                    IntPtr initThread = CreateRemoteThread(h, IntPtr.Zero, 0, remoteInit, (IntPtr)request, 0, IntPtr.Zero);
                     if (initThread == IntPtr.Zero) throw new Win32Exception(Marshal.GetLastWin32Error());
                     try
                     {
                         if (WaitForSingleObject(initThread, 10000) != 0) throw new TimeoutException("Timed out installing presentation hooks.");
-                        if (!GetExitCodeThread(initThread, out uint result) || result == 0 || (!reused && (result & required) != required))
-                            throw new Win32Exception("Native hook initialization failed for the target graphics API.");
+                        if (!GetExitCodeThread(initThread, out uint result))
+                            throw new Win32Exception(Marshal.GetLastWin32Error());
+                        if (result == 0 || (!reused && (result & required) == 0))
+                            throw new RendererInitializationException();
                     }
                     finally { CloseHandle(initThread); }
                 }
                 finally { FreeLibrary(localModule); }
             }
             finally { CloseHandle(h); }
+        }
+
+        public sealed class RendererInitializationException : InvalidOperationException
+        {
+            internal RendererInitializationException() : base("Native hook initialization failed for the target graphics API.") { }
         }
         private static IntPtr FindRemoteModule(int pid, string moduleName)
         {

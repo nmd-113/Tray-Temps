@@ -30,7 +30,7 @@ namespace TrayTemps
         private DateTime _attachedStartTime;
         private string _attachedPath = "", _attachedName = "";
         private readonly Dictionary<int, DateTime> _rejectedCandidates = new Dictionary<int, DateTime>();
-        private static readonly string[] DefaultExclusions = { "TrayFPS", "TrayTemps", "Tray-Temps", "explorer", "dwm", "csrss", "services", "svchost", "chrome", "msedge", "firefox", "Discord", "steam", "EpicGamesLauncher", "GameBar", "Widgets" };
+        private readonly Dictionary<int, DateTime> _rendererRetries = new Dictionary<int, DateTime>();
         private static readonly char[] Separators = { ',', ';', '\r', '\n' };
         internal bool Enabled { get; private set; }
         internal bool IsBusy { get; private set; }
@@ -83,7 +83,7 @@ namespace TrayTemps
             }
             _discovery.Stop();
             if (_controller == null) { Enabled = false; Changed(); return Task.CompletedTask; }
-            return RunAsync(ReleaseController, () => { Enabled = false; ClearTarget(); _rejectedCandidates.Clear(); StatusText = "Disabled"; });
+            return RunAsync(ReleaseController, () => { Enabled = false; ClearTarget(); _rejectedCandidates.Clear(); _rendererRetries.Clear(); StatusText = "Disabled"; });
         }
 
         private async Task EnableAsync()
@@ -117,6 +117,7 @@ namespace TrayTemps
         {
             if (!Enabled || _stopping || IsBusy || pid <= 0 || pid == Process.GetCurrentProcess().Id || IsExcluded(name)) return Task.CompletedTask;
             bool unsupported = false, elevatedVulkan = false, rejected = false;
+            bool retryRenderer = false;
             Exception rejection = null;
             string skipped = null;
             DateTime attachedIdentity = default(DateTime);
@@ -162,6 +163,14 @@ namespace TrayTemps
                         {
                             rejected = true;
                             if (!HasExited(pid)) rejection = error;
+                            if (requireForeground && rejection is LimiterController.RendererInitializationException &&
+                                (!_rendererRetries.TryGetValue(pid, out DateTime retried) || retried != identity))
+                            {
+                                if (_rendererRetries.Count >= 256) _rendererRetries.Remove(_rendererRetries.First().Key);
+                                _rendererRetries[pid] = identity;
+                                retryRenderer = true;
+                                return;
+                            }
                             if (_rejectedCandidates.Count >= 256) _rejectedCandidates.Remove(_rejectedCandidates.First().Key);
                             _rejectedCandidates[pid] = identity;
                         }
@@ -184,6 +193,11 @@ namespace TrayTemps
                 }
                 if (rejected)
                 {
+                    if (retryRenderer)
+                    {
+                        StatusText = "Renderer initialization failed for " + name + ". Retrying on the next foreground check.";
+                        return;
+                    }
                     if (skipped != null) ReportDetection(pid, name, skipped);
                     LastError = rejection;
                     if (rejection != null) StatusText = "Could not attach to " + name + ": " + rejection.Message
@@ -199,7 +213,7 @@ namespace TrayTemps
                 _attachedStartTime = attachedIdentity;
                 StatusText = _controller.Status == LimiterStatus.RestartRequired
                     ? "Restart required: relaunch this Vulkan game while the limiter is enabled."
-                    : "Attached to " + name + " - " + cap + " FPS requested (presentation hooks ready)";
+                    : "Attached to " + name + " - " + cap + " FPS requested. Check in-game FPS to confirm.";
             });
         }
 
@@ -255,7 +269,8 @@ namespace TrayTemps
         {
             var user = (configuration.ExcludedProcesses ?? "").Split(Separators, StringSplitOptions.RemoveEmptyEntries)
                 .Select(item => item.Trim()).Where(item => item.Length != 0);
-            return DefaultExclusions.Concat(user).Any(item => string.Equals(item.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? item.Substring(0, item.Length - 4) : item, name, StringComparison.OrdinalIgnoreCase));
+            return FpsLimiterGameDetection.IsDefaultExcluded(name) ||
+                user.Any(item => string.Equals(item.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? item.Substring(0, item.Length - 4) : item, name, StringComparison.OrdinalIgnoreCase));
         }
 
         private async void Discovery_Tick(object sender, EventArgs args)
@@ -337,12 +352,19 @@ namespace TrayTemps
                     }
                     IntPtr window = process.MainWindowHandle;
                     bool visible = window != IntPtr.Zero && IsWindowVisible(window) && !string.IsNullOrEmpty(process.MainWindowTitle);
-                    result.Decision = FpsLimiterGameDetection.Evaluate(result.Path, visible, null);
-                    if (!visible || result.Decision.Eligible || result.Path.Length == 0) return result;
-                    result.Decision = FpsLimiterGameDetection.Evaluate(result.Path, visible,
-                        process.Modules.Cast<ProcessModule>().Select(module => module.ModuleName));
+                    if (!visible || result.Path.Length == 0)
+                    {
+                        result.Decision = FpsLimiterGameDetection.Evaluate(result.Path, visible, null);
+                        return result;
+                    }
+                    string[] modules = process.Modules.Cast<ProcessModule>().Select(module => module.ModuleName).ToArray();
+                    result.Decision = FpsLimiterGameDetection.Evaluate(result.Path, visible, modules);
+                    if (result.Decision.Eligible && !modules.Any(FpsLimiterGameDetection.IsLimiterGraphicsRuntime))
+                        result.Decision = new GameDetectionDecision(false, "Game recognized, waiting for a supported graphics runtime");
                 }
             }
+            catch (Exception error) when (FpsLimiterGameDetection.IsInspectionDenied(error))
+            { result.Decision = new GameDetectionDecision(false, "Access denied while inspecting the foreground process"); }
             catch (Exception error) when (error is ArgumentException || error is InvalidOperationException ||
                 error is Win32Exception || error is NotSupportedException)
             { result.Decision = new GameDetectionDecision(false, "Process information unavailable"); }

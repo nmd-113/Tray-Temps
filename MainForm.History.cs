@@ -42,6 +42,8 @@ namespace TrayTemps
         private bool HistoryRecording => _historySettings.RecordingEnabled && !_isShutdownInitiated && !_resourcesDisposed;
         private OsdConfiguration EffectiveOsd => _osdPreviewConfiguration ?? _osdConfiguration;
         private bool HistoryNeedsFrames => HistoryRecording && OsdMetricDefinitions.NeedsFrames(EffectiveOsd);
+        private bool OsdNeedsFrameCapture => osdEnable.Checked &&
+            (!EffectiveOsd.ShowOnlyInGames || (_osdOverlay != null && !_osdOverlay.IsDisposed && _osdOverlay.Visible));
         private static double HistoryNow => Stopwatch.GetTimestamp() / (double)Stopwatch.Frequency;
 
         private void HistoryButton_Click(object sender, EventArgs e)
@@ -84,15 +86,27 @@ namespace TrayTemps
             if (_isShutdownInitiated || _resourcesDisposed) { StopFpsMonitoring(); return; }
             var config = EffectiveOsd;
             if (HistoryRecording) MarkDisabledHistoryMetrics(config);
-            bool needed = (osdEnable.Checked || HistoryRecording) && OsdMetricDefinitions.NeedsFrames(config);
-            int interval = osdEnable.Checked && config.ShowFrameTimeGraph ? FrameGraphRefreshIntervalMilliseconds :
+            bool osdNeedsFrames = OsdNeedsFrameCapture;
+            bool needsFrameMetrics = OsdMetricDefinitions.NeedsFrames(config);
+            bool needed = (osdNeedsFrames || HistoryRecording) && needsFrameMetrics;
+            if (!needed && osdEnable.Checked && config.ShowOnlyInGames && needsFrameMetrics && _fpsMonitor != null)
+            {
+                // Keep the session ready across focus changes. With no target,
+                // the consumer ignores frame events and the UI has no FPS ticks.
+                _fpsTimer.Stop();
+                _fpsMonitor.PauseForegroundCapture();
+                _latestFrameStatistics = default(FrameStatistics);
+                _lastFpsOsdRefresh = 0;
+                return;
+            }
+            int interval = osdNeedsFrames && config.ShowFrameTimeGraph ? FrameGraphRefreshIntervalMilliseconds :
                 HistoryNeedsFrames ? 250 : GetEffectiveFpsRefreshIntervalMilliseconds(config);
             UpdateFpsMonitoring(needed, interval, config.ShowFpsOnePercentLow, OsdMetricDefinitions.NeedsTiming(config));
         }
 
         private void ReadFrameStatistics(OsdConfiguration config, bool displayGraph = true)
         {
-            _latestFrameStatistics = _fpsMonitor?.GetFrameStatistics(GetEffectiveFpsRefreshIntervalMilliseconds(config), displayGraph && osdEnable.Checked && config.ShowFrameTimeGraph) ?? default(FrameStatistics);
+            _latestFrameStatistics = _fpsMonitor?.GetFrameStatistics(GetEffectiveFpsRefreshIntervalMilliseconds(config), displayGraph && OsdNeedsFrameCapture && config.ShowFrameTimeGraph) ?? default(FrameStatistics);
             _lastFrameStatisticsRefresh = Stopwatch.GetTimestamp();
         }
 

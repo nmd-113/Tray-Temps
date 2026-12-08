@@ -261,10 +261,10 @@ internal static class OsdMetricListTests
         {
             form.Show(host);
             var navigationOrder = new[] { "presetsNavButton", "metricsNavButton", "appearanceNavButton", "layoutNavButton" };
-            Check(Control<TabControl>(form, "pageTabs").SelectedTab.Name == "presetsPage" &&
+            Check(Control<TabControl>(form, "pageTabs").SelectedTab.Text == "General" &&
                 navigationOrder.Select(name => Control<Button>(form, name)).OrderBy(button => button.Top)
                     .Select(button => button.Name).SequenceEqual(navigationOrder),
-                "OSD opens on Presets with the sidebar ordered Presets, Metrics, Appearance, Layout");
+                "OSD opens on General with the sidebar ordered General, Metrics, Appearance, Layout");
             Call(form, "PresetsNavButton_Click", null, EventArgs.Empty);
             Check(Control<TabControl>(form, "pageTabs").SelectedTab.Name == "presetsPage" && Control<ComboBox>(form, "presetList").Items.Count == 4 &&
                 Control<ComboBox>(form, "presetList").Items.Cast<string>().SequenceEqual(OsdPresets.Names),
@@ -437,9 +437,8 @@ internal static class OsdMetricListTests
                 grid.Rows[0].Cells[4].InheritedStyle.Font.SizeInPoints == 9,
                 "list palette icons use the smaller 9-point size");
             Check(list.Items[0].Bounds.Height >= 26 && grid.Rows[0].Height == 26 &&
-                Control<TreeView>(form, "itemOrder").ItemHeight == 26 &&
-                list.Items[list.Items.Count - 1].Bounds.Bottom > list.ClientSize.Height,
-                "metric rows retain their height and scroll when the twelve options exceed the viewport (native height " + list.Items[0].Bounds.Height + ")");
+                Control<TreeView>(form, "itemOrder").ItemHeight == 26,
+                "metric rows retain their height after moving the hotkey card");
             Check(grid.Rows[0].Cells[3].ToolTipText.StartsWith("Label color (RGB ", StringComparison.Ordinal) &&
                 grid.Rows[0].Cells[4].ToolTipText.StartsWith("Value color (RGB ", StringComparison.Ordinal),
                 "color cells retain compact purpose and RGB tooltips");

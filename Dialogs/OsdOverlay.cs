@@ -121,9 +121,34 @@ namespace TrayTemps
             // A hidden per-monitor-DPI form can receive its final DPI only when shown.
             // Recalculate if that final DPI differs from the cached measurements.
             if (_layoutDpi != DeviceDpi)
+            {
+                InvalidateFontSettings();
                 RebuildLayout();
+                _staticPresentationDirty = true;
+            }
             ApplyConfiguredPosition();
             PresentLayeredWindow();
+        }
+
+        protected override void OnDpiChanged(DpiChangedEventArgs e)
+        {
+            // The overlay sizes its own layered surface from its measured content.
+            e.Cancel = true;
+            base.OnDpiChanged(e);
+            if (!IsHandleCreated || IsDisposed || _layoutDpi == 0)
+                return;
+
+            BeginInvoke((MethodInvoker)delegate
+            {
+                if (IsDisposed || !IsHandleCreated || _layoutDpi == DeviceDpi)
+                    return;
+
+                InvalidateFontSettings();
+                RebuildLayout();
+                ApplyConfiguredPosition();
+                _staticPresentationDirty = true;
+                PresentLayeredWindow();
+            });
         }
 
         protected override void WndProc(ref Message message)
@@ -192,16 +217,34 @@ namespace TrayTemps
             IEnumerable<OsdMetric> metrics,
             Rectangle workingArea)
         {
+            UpdateDisplay(configuration, metrics, workingArea, refreshPlacement: false);
+        }
+
+        internal void UpdateDisplay(
+            OsdConfiguration configuration,
+            IEnumerable<OsdMetric> metrics,
+            Rectangle workingArea,
+            bool refreshPlacement)
+        {
             OsdConfiguration nextConfiguration = configuration ?? new OsdConfiguration();
             IReadOnlyList<OsdMetric> nextMetrics = metrics as IReadOnlyList<OsdMetric> ??
                 (metrics ?? Enumerable.Empty<OsdMetric>()).ToList();
+            bool workingAreaChanged = _workingArea != workingArea;
+            if ((workingAreaChanged || refreshPlacement) && workingArea.Width > 0 && workingArea.Height > 0 &&
+                (!IsHandleCreated || Screen.FromControl(this).WorkingArea != workingArea))
+            {
+                // Crossing monitors can synchronously change DeviceDpi. Move first so
+                // measurements and their cache invalidation use the destination DPI.
+                Location = workingArea.Location;
+            }
+
             if (!HasDisplayChanged(
                     nextConfiguration,
                     nextMetrics,
                     workingArea,
                     out bool layoutChanged,
                     out bool fontSettingsChanged,
-                    out bool graphOnlyChanged))
+                    out bool graphOnlyChanged) && !refreshPlacement)
             {
                 return;
             }
@@ -209,7 +252,7 @@ namespace TrayTemps
             bool visualSettingsChanged = layoutChanged ||
                 _configuration.BackgroundColor != nextConfiguration.BackgroundColor ||
                 _configuration.BackgroundCornerRoundness != nextConfiguration.BackgroundCornerRoundness;
-            bool positionChanged = layoutChanged ||
+            bool positionChanged = refreshPlacement || layoutChanged ||
                 _workingArea != workingArea ||
                 _configuration.Position != nextConfiguration.Position ||
                 _configuration.ExternalSpacing != nextConfiguration.ExternalSpacing;
@@ -225,12 +268,6 @@ namespace TrayTemps
             _workingArea = workingArea;
             _metrics.Clear();
             _metrics.AddRange(nextMetrics);
-
-            if (_workingArea.Width > 0 && _workingArea.Height > 0 &&
-                (!IsHandleCreated || Screen.FromControl(this).WorkingArea != _workingArea))
-            {
-                Location = _workingArea.Location;
-            }
 
             if (visualSettingsChanged)
                 ApplyVisualSettings();

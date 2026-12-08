@@ -127,7 +127,7 @@
     <value>166, 17</value>
   </metadata>
   <data name="presetsHelp.Text" xml:space="preserve">
-    <value>Load a built-in preset or a saved JSON file. Save current exports your draft as a custom preset. Click Save below to apply changes; close to discard. OSD enable state and shortcut are preserved when loading.</value>
+    <value>Load a built-in preset or a saved JSON file. Save current exports your draft as a custom preset. Click Save below to apply changes or close to discard. Loading a preset keeps your OSD enable state, shortcut and game detection preference.</value>
   </data>
   <metadata name="metricRowImages.TrayLocation" type="System.Drawing.Point, System.Drawing, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a">
     <value>17, 17</value>

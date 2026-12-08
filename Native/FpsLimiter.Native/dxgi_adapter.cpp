@@ -70,10 +70,12 @@ static LRESULT CALLBACK dummyWindowProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM l
 extern "C" __declspec(dllexport) DWORD WINAPI TrayFpsInitialize(void* requested) {
     InitializeLock lock;
     DWORD required = static_cast<DWORD>(reinterpret_cast<ULONG_PTR>(requested));
+    const bool reuseInstalled = (required & 0x100u) != 0;
+    required &= 0xffu;
     LONG installed = InterlockedCompareExchange(&g_initialized, 0, 0);
-    if (!required && installed) return installed;
+    if ((!required || reuseInstalled) && installed) return installed;
     if (!required) required = 1;
-    if (installed) return (installed & required) == required ? installed : 0;
+    if (installed) return (installed & required) != 0 ? installed : 0;
     const DWORD pid = GetCurrentProcessId();
     wchar_t mapName[80];
     wsprintfW(mapName, L"Local\\TrayFPS.Config.%lu", pid);
@@ -123,7 +125,7 @@ extern "C" __declspec(dllexport) DWORD WINAPI TrayFpsInitialize(void* requested)
     if (context) context->Release();
     if (device) device->Release();
     DestroyWindow(hwnd);
-    if ((adapters & required) == required) { InterlockedExchange(&g_initialized, adapters); return adapters; }
+    if ((adapters & required) != 0) { InterlockedExchange(&g_initialized, adapters); return adapters; }
     MH_DisableHook(MH_ALL_HOOKS);
     MH_Uninitialize();
     releaseConfig();

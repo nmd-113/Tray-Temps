@@ -14,6 +14,8 @@ internal static class OsdSpacingTests
 {
     private const BindingFlags Flags = BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public;
     [DllImport("user32.dll")] private static extern IntPtr SetThreadDpiAwarenessContext(IntPtr context);
+    [DllImport("user32.dll")] private static extern uint GetDpiForWindow(IntPtr window);
+    [DllImport("user32.dll")] private static extern IntPtr SendMessage(IntPtr window, int message, IntPtr wParam, IntPtr lParam);
     private static int _checks;
     private static void Check(bool value, string message) { if (!value) throw new Exception(message); Console.WriteLine("PASS " + (++_checks) + ": " + message); }
     private static object Call(object instance, string name, params object[] args) => instance.GetType().GetMethod(name, Flags).Invoke(instance, args);
@@ -57,6 +59,7 @@ internal static class OsdSpacingTests
         flag.SetValue(null, true);
         try
         {
+            MonitorHandover();
             foreach (int dpi in new[] { 96, 144, 192 })
             foreach (string family in new[] { "JetBrains Mono ExtraBold", "Segoe UI", "Consolas" })
             {
@@ -71,6 +74,108 @@ internal static class OsdSpacingTests
         }
         finally { flag.SetValue(null, prior); SetThreadDpiAwarenessContext(priorAwareness); }
         Console.WriteLine("ALL OSD SPACING CHECKS PASSED: " + _checks);
+    }
+
+    private static void MonitorHandover()
+    {
+        var screens = Screen.AllScreens;
+        if (screens.Length < 2)
+        {
+            Console.WriteLine("SKIP real monitor handover: one active screen");
+            return;
+        }
+
+        var first = screens[0].WorkingArea;
+        var second = screens[1].WorkingArea;
+        using (var host = new Host())
+        using (var overlay = new OsdOverlay())
+        {
+            host.StartPosition = FormStartPosition.Manual;
+            host.Location = first.Location;
+            host.Show();
+            typeof(MainForm).GetMethod("RestoreInitialWindowDisplay", Flags).Invoke(host, null);
+            typeof(MainForm).GetField("_dpiMonitoringReady", Flags).SetValue(host, true);
+            uint initialDpi = GetDpiForWindow(host.Handle);
+            var panel = (Control)typeof(MainForm).GetField("panelWrapper", Flags).GetValue(host);
+            var panelSize = panel.Size;
+            SendMessage(host.Handle, 0x0231, IntPtr.Zero, IntPtr.Zero); // Enter native move loop.
+            host.Location = new Point(second.Left + 20, second.Top + 20);
+            uint destinationDpi = GetDpiForWindow(host.Handle);
+            if (destinationDpi != initialDpi)
+            {
+                Check(panel.Size == panelSize && panel.Visible && host.Opacity == 1,
+                    "main window keeps its visible layout during a mixed-DPI drag");
+                object request = typeof(MainForm).GetField("_deferredDpiRestart", Flags).GetValue(host);
+                Check(request != null,
+                    "mixed-DPI drag still schedules a restart after release");
+                var fallbackBounds = new Rectangle(host.Location,
+                    new Size(Math.Min(host.Width + 40, host.MaximumSize.Width), host.Height));
+                typeof(MainForm).GetField("_lastNormalWindowBounds", Flags).SetValue(host, fallbackBounds);
+                typeof(MainForm).GetMethod("RecoverWindowAfterDpiRestart", Flags).Invoke(host, new[] { request, (object)false });
+                Check(host.Bounds == fallbackBounds && panel.Visible,
+                    "failed restart recovery applies the destination bounds and keeps the controls visible");
+            }
+            else Console.WriteLine("SKIP mixed-DPI drag assertion: both monitors use " + initialDpi + " DPI");
+            // Return without starting a replacement or saving desktop settings.
+            typeof(MainForm).GetField("_dpiMonitoringReady", Flags).SetValue(host, false);
+            typeof(MainForm).GetField("_deferredDpiRestart", Flags).SetValue(host, null);
+            host.Location = first.Location;
+            SendMessage(host.Handle, 0x0232, IntPtr.Zero, IntPtr.Zero);
+
+            if (destinationDpi != initialDpi)
+            {
+                var hostType = typeof(MainForm);
+                hostType.GetField("_dpiScale", Flags).SetValue(host, initialDpi / 96f);
+                hostType.GetField("_dpiMonitoringReady", Flags).SetValue(host, true);
+                var savedBounds = new Rectangle(host.Location, new Size(800, 600));
+                hostType.GetField("_lastNormalWindowBounds", Flags).SetValue(host, savedBounds);
+                hostType.GetField("_restoreLastWindowBoundsWhenShown", Flags).SetValue(host, true);
+                host.Size = host.MaximumSize; // Simulate transient bounds during tray restore.
+                SendMessage(host.Handle, 0x0231, IntPtr.Zero, IntPtr.Zero);
+                host.Location = new Point(second.Left + 20, second.Top + 20);
+                object request = hostType.GetField("_deferredDpiRestart", Flags).GetValue(host);
+                Check(request != null && (Rectangle?)Field(request, "NormalBounds") == savedBounds,
+                    "tray restore uses the last normal bounds instead of the transient visible size");
+
+                hostType.GetField("_dpiMonitoringReady", Flags).SetValue(host, false);
+                hostType.GetField("_deferredDpiRestart", Flags).SetValue(host, null);
+                hostType.GetField("_restoreLastWindowBoundsWhenShown", Flags).SetValue(host, false);
+                host.Location = first.Location;
+                SendMessage(host.Handle, 0x0232, IntPtr.Zero, IntPtr.Zero);
+            }
+
+            var config = Config();
+            config.Position = OsdPosition.BottomRight;
+            config.ExternalSpacing = 10;
+            config.BackgroundCornerRoundness = 8;
+            var metrics = new[] { Metric("CpuTemperature", "CPU", "60", Style("Segoe UI", 16), "##") };
+            foreach (var area in new[] { first, second, first })
+            {
+                overlay.UpdateDisplay(config, metrics, area);
+                if (!overlay.Visible)
+                {
+                    overlay.Show();
+                    Application.DoEvents(); // WinForms posts the Shown event.
+                }
+                int dpi = (int)GetDpiForWindow(overlay.Handle);
+                int gap = (int)Math.Round(10 * dpi / 96f);
+                Check((int)Field(overlay, "_layoutDpi") == dpi && (int)Field(overlay, "_presentationDpi") == dpi &&
+                    (Size)Field(overlay, "_presentationSize") == overlay.ClientSize &&
+                    overlay.Right == area.Right - gap && overlay.Bottom == area.Bottom - gap,
+                    $"first OSD frame matches destination placement and background at {dpi} DPI " +
+                    $"(layout {Field(overlay, "_layoutDpi")}, surface {Field(overlay, "_presentationDpi")}, " +
+                    $"bounds {overlay.Bounds}, area {area}, gap {gap})");
+            }
+
+            overlay.Location = first.Location;
+            typeof(MainForm).GetField("_osdOverlay", Flags).SetValue(host, overlay);
+            typeof(MainForm).GetField("_osdConfiguration", Flags).SetValue(host, config);
+            typeof(MainForm).GetField("_lastOsdMetrics", Flags).SetValue(host, metrics.ToList());
+            SendMessage(host.Handle, 0x007E, IntPtr.Zero, IntPtr.Zero); // WM_DISPLAYCHANGE
+            Application.DoEvents();
+            Check(overlay.Right == first.Right - (int)Math.Round(10 * overlay.DeviceDpi / 96f),
+                "display refresh restores placement even with unchanged metrics and working area");
+        }
     }
 
     private static void PerRowGaps()

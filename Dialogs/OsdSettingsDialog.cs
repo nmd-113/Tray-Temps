@@ -203,6 +203,7 @@ namespace TrayTemps
         private void LoadConfiguration(OsdConfiguration source = null)
         {
             source = source ?? _configuration;
+            gameOnlyOsd.Checked = source.ShowOnlyInGames;
             positionValue.SelectedIndex = ValueHelper.ClampInt((int)source.Position, 0, 8);
             opacityValue.Value = 100 - ValueHelper.ClampInt(source.OpacityPercent, 20, 100);
             SelectNumericOption(screenMarginValue, ValueHelper.ClampInt(source.ScreenMargin, 0, 100));
@@ -258,7 +259,7 @@ namespace TrayTemps
             if (hotkeyEnabled.Checked &&
                 (_mainForm == null || !_mainForm.CanRegisterOsdHotkey(_hotkeyModifiers, _hotkeyKey)))
             {
-                ShowPage(OsdSettingsPage.Layout);
+                ShowPage(OsdSettingsPage.Presets);
                 MessageBox.Show(
                     this,
                     "This hotkey is invalid or already in use. Choose a shortcut containing Ctrl, Shift, or Alt and one non-modifier key.",
@@ -298,6 +299,7 @@ namespace TrayTemps
             var result = _metricDraft.Clone();
             ApplyCellEdit(result);
             result.Enabled = _configuration.Enabled;
+            result.ShowOnlyInGames = gameOnlyOsd.Checked;
             result.Position = (OsdPosition)Math.Max(0, positionValue.SelectedIndex);
             // Preview the same resolved color shown by the button, including a
             // legacy configuration that relies on the current theme's default.
@@ -814,8 +816,17 @@ namespace TrayTemps
             layoutPage.BackColor = theme.WindowBack;
             presetsPage.BackColor = theme.WindowBack;
             presetsLayout.BackColor = theme.SurfaceBack;
+            Color subtleSeparator = Color.FromArgb(
+                (theme.SurfaceBack.R + theme.Border.R) / 2,
+                (theme.SurfaceBack.G + theme.Border.G) / 2,
+                (theme.SurfaceBack.B + theme.Border.B) / 2);
+            presetsSeparator.BackColor = subtleSeparator;
+            hotkeySeparator.BackColor = subtleSeparator;
             presetsHelp.ForeColor = theme.Text;
             presetsTitle.ForeColor = theme.TitleText;
+            gameOnlyOsd.BackColor = theme.SurfaceBack;
+            gameOnlyOsd.ForeColor = theme.Text;
+            gameOnlyOsd.UseVisualStyleBackColor = false;
             metricsPage.UseVisualStyleBackColor = false;
             appearancePage.UseVisualStyleBackColor = false;
             layoutPage.UseVisualStyleBackColor = false;
