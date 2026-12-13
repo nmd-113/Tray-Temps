@@ -24,6 +24,20 @@ namespace TrayTemps
         [return: MarshalAs(UnmanagedType.Bool)]
         private static extern bool GlobalMemoryStatusEx(ref MemoryStatusEx buffer);
 
+        internal static ulong? GetUsablePhysicalBytes()
+        {
+            try
+            {
+                var status = new MemoryStatusEx { Length = (uint)Marshal.SizeOf(typeof(MemoryStatusEx)) };
+                return GlobalMemoryStatusEx(ref status) && status.TotalPhysical > 0
+                    ? (ulong?)status.TotalPhysical : null;
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
         internal static bool TryGetPhysicalMemoryUsage(out double usedGigabytes, out double totalGigabytes)
         {
             try

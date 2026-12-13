@@ -22,7 +22,8 @@ namespace TrayTemps
             Func<bool> isShutdownInitiated,
             bool isLightModeEnabled,
             IHardware liveHardware = null,
-            Func<Task<string>> liveTextFactory = null)
+            Func<Task<string>> liveTextFactory = null,
+            Func<Task<string>> refreshDetails = null)
         {
             try
             {
@@ -39,7 +40,8 @@ namespace TrayTemps
                     isShutdownInitiated,
                     isLightModeEnabled,
                     liveHardware,
-                    liveTextFactory);
+                    liveTextFactory,
+                    refreshDetails);
             }
             catch (Exception ex)
             {
@@ -61,7 +63,8 @@ namespace TrayTemps
             Func<bool> isShutdownInitiated,
             bool isLightModeEnabled,
             IHardware liveHardware = null,
-            Func<Task<string>> liveTextFactory = null)
+            Func<Task<string>> liveTextFactory = null,
+            Func<Task<string>> refreshDetails = null)
         {
             try
             {
@@ -81,6 +84,7 @@ namespace TrayTemps
                     isShutdownInitiated,
                     isLightModeEnabled);
 
+                dlg.SetDetailsTextFactory(refreshDetails);
                 ShowHardwareDialogInstance(owner, dlg, registerHardwareDialog, unregisterHardwareDialog);
                 _ = UpdateDialogDetailsAsync(dlg, contentFactory);
                 return Task.FromResult(dlg);

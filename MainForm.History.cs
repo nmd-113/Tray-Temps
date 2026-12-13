@@ -84,6 +84,7 @@ namespace TrayTemps
         private void SynchronizeFrameCapture()
         {
             if (_isShutdownInitiated || _resourcesDisposed) { StopFpsMonitoring(); return; }
+            if (TelemetryPaused) return;
             var config = EffectiveOsd;
             if (HistoryRecording) MarkDisabledHistoryMetrics(config);
             bool osdNeedsFrames = OsdNeedsFrameCapture;

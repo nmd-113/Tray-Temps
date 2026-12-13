@@ -204,6 +204,7 @@ namespace TrayTemps
         {
             source = source ?? _configuration;
             gameOnlyOsd.Checked = source.ShowOnlyInGames;
+            excludedProcesses.Text = source.ExcludedProcesses;
             positionValue.SelectedIndex = ValueHelper.ClampInt((int)source.Position, 0, 8);
             opacityValue.Value = 100 - ValueHelper.ClampInt(source.OpacityPercent, 20, 100);
             SelectNumericOption(screenMarginValue, ValueHelper.ClampInt(source.ScreenMargin, 0, 100));
@@ -300,6 +301,7 @@ namespace TrayTemps
             ApplyCellEdit(result);
             result.Enabled = _configuration.Enabled;
             result.ShowOnlyInGames = gameOnlyOsd.Checked;
+            result.ExcludedProcesses = excludedProcesses.Text;
             result.Position = (OsdPosition)Math.Max(0, positionValue.SelectedIndex);
             // Preview the same resolved color shown by the button, including a
             // legacy configuration that relies on the current theme's default.
@@ -814,7 +816,7 @@ namespace TrayTemps
             metricsPage.BackColor = theme.WindowBack;
             appearancePage.BackColor = theme.WindowBack;
             layoutPage.BackColor = theme.WindowBack;
-            presetsPage.BackColor = theme.WindowBack;
+            presetsPage.BackColor = theme.SurfaceBack;
             presetsLayout.BackColor = theme.SurfaceBack;
             Color subtleSeparator = Color.FromArgb(
                 (theme.SurfaceBack.R + theme.Border.R) / 2,
@@ -826,6 +828,7 @@ namespace TrayTemps
             presetsTitle.ForeColor = theme.TitleText;
             gameOnlyOsd.BackColor = theme.SurfaceBack;
             gameOnlyOsd.ForeColor = theme.Text;
+            excludedProcessesLabel.ForeColor = theme.Text;
             gameOnlyOsd.UseVisualStyleBackColor = false;
             metricsPage.UseVisualStyleBackColor = false;
             appearancePage.UseVisualStyleBackColor = false;
@@ -891,7 +894,7 @@ namespace TrayTemps
                 columnsValue, screenMarginValue, fpsRefreshIntervalValue,
                 frameTimeGraphWidthValue, frameTimeGraphHeightValue,
 
-                fpsLabelValueSpacing, externalSpacingValue, cornerRoundnessValue, hotkeyValue
+                fpsLabelValueSpacing, externalSpacingValue, cornerRoundnessValue, hotkeyValue, excludedProcesses
             })
             {
                 input.BackColor = theme.InputBack;

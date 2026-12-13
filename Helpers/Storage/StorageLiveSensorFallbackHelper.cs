@@ -11,132 +11,278 @@ namespace TrayTemps
     {
         private static readonly object CacheLock = new object();
         private static readonly TimeSpan MetadataCacheDuration = TimeSpan.FromSeconds(30);
+        private static readonly TimeSpan ActivityCacheDuration = TimeSpan.FromSeconds(2);
+        private static readonly TimeSpan ActivityFailureGraceDuration = TimeSpan.FromSeconds(10);
+        private static readonly TimeSpan VolumeCacheDuration = TimeSpan.FromSeconds(15);
         private static List<StorageLiveFallbackDeviceMetadata> _metadataCache =
             new List<StorageLiveFallbackDeviceMetadata>();
         private static DateTime _metadataCacheTimeUtc = DateTime.MinValue;
+        private static List<PhysicalDiskObservation> _activityCache = new List<PhysicalDiskObservation>();
+        private static DateTime _activityCacheTimeUtc = DateTime.MinValue;
+        private static List<PhysicalDiskObservation> _volumeCache = new List<PhysicalDiskObservation>();
+        private static DateTime _volumeCacheTimeUtc = DateTime.MinValue;
+        private static string _metadataInventorySignature;
+        private static string _activityInventorySignature;
+        private static string _volumeInventorySignature;
+        private static DateTime _activityLastSuccessfulSampleTimeUtc = DateTime.MinValue;
 
-        internal static List<StorageLiveFallbackDevice> GetSnapshot()
+        internal static bool IsActivitySampleExpired(DateTime sampleTimeUtc, DateTime nowUtc) =>
+            sampleTimeUtc == DateTime.MinValue || nowUtc < sampleTimeUtc ||
+            nowUtc - sampleTimeUtc >= ActivityFailureGraceDuration;
+
+        internal static List<StorageLiveFallbackDevice> GetSnapshot(bool forceRefresh = false)
         {
-            List<StorageLiveFallbackDeviceMetadata> metadata = GetMetadata();
-            Dictionary<int, StorageLiveFallbackDevice> devices = metadata
-                .GroupBy(item => item.Index)
-                .ToDictionary(
-                    group => group.Key,
-                    group => new StorageLiveFallbackDevice(
-                        group.Key,
-                        group.First().Name,
-                        group.First().InterfaceType,
-                        group.First().IsExternal));
-
-            foreach (StorageLiveFallbackDeviceMetadata item in metadata)
+            lock (CacheLock)
             {
-                if (!string.IsNullOrWhiteSpace(item.LifeRemaining))
+                DateTime now = DateTime.UtcNow;
+                if (forceRefresh || now - _metadataCacheTimeUtc >= MetadataCacheDuration)
+                    RefreshMetadata();
+                if (forceRefresh || now - _activityCacheTimeUtc >= ActivityCacheDuration)
+                    RefreshActivity();
+                if (string.IsNullOrWhiteSpace(_activityInventorySignature))
                 {
-                    devices[item.Index].Sensors.Add(new StorageLiveFallbackSensor(
-                        SensorType.Level,
-                        "Life Remaining",
-                        item.LifeRemaining));
+                    _volumeCache.Clear();
+                    _volumeInventorySignature = null;
+                    _volumeCacheTimeUtc = now;
                 }
-            }
+                else if (forceRefresh || now - _volumeCacheTimeUtc >= VolumeCacheDuration ||
+                    !string.Equals(_volumeInventorySignature, _activityInventorySignature, StringComparison.Ordinal))
+                    RefreshVolume();
 
-            List<ManagementObject> logicalDisks = WmiQueryHelper.WmiQuery(
-                "SELECT DeviceID, Size, FreeSpace FROM Win32_LogicalDisk WHERE DriveType = 3");
-            List<ManagementObject> performanceRows = WmiQueryHelper.WmiQuery(
-                "SELECT Name, DiskReadBytesPersec, DiskWriteBytesPersec, " +
-                "PercentDiskReadTime, PercentDiskWriteTime, PercentDiskTime " +
-                "FROM Win32_PerfFormattedData_PerfDisk_PhysicalDisk");
-
-            try
-            {
-                Dictionary<string, LogicalDiskSpace> logicalSpace = BuildLogicalDiskSpace(logicalDisks);
-
-                foreach (ManagementObject row in performanceRows)
+                // Counters are associated by the current PNP identity, never by a
+                // reusable disk number or a model string. Unknown identities stay
+                // separate from the metadata and are omitted from this fallback.
+                List<StorageLiveFallbackDeviceMetadata> metadata = _metadataCache;
+                var devices = metadata
+                    .GroupBy(item => item.Index)
+                    .Where(group => group.Count() == 1)
+                    .ToDictionary(
+                        group => group.Key,
+                        group => new StorageLiveFallbackDevice(
+                            group.Key,
+                            group.First().Name,
+                            group.First().InterfaceType,
+                            group.First().IsExternal));
+                foreach (StorageLiveFallbackDeviceMetadata item in metadata)
                 {
-                    string instanceName = HardwareReportFormatHelper.Safe(row["Name"]);
-
-                    if (!TryParsePhysicalDiskIndex(instanceName, out int diskIndex))
+                    if (!devices.TryGetValue(item.Index, out StorageLiveFallbackDevice device))
                         continue;
-
-                    if (!devices.TryGetValue(diskIndex, out StorageLiveFallbackDevice device))
-                    {
-                        device = new StorageLiveFallbackDevice(
-                            diskIndex,
-                            "Disk " + diskIndex.ToString(CultureInfo.InvariantCulture),
-                            string.Empty,
-                            false);
-                        devices.Add(diskIndex, device);
-                    }
-
-                    AddPercentSensor(device, row, "PercentDiskReadTime", "Read Activity");
-                    AddPercentSensor(device, row, "PercentDiskWriteTime", "Write Activity");
-                    AddPercentSensor(device, row, "PercentDiskTime", "Total Activity");
-                    AddThroughputSensor(device, row, "DiskReadBytesPersec", "Read Rate");
-                    AddThroughputSensor(device, row, "DiskWriteBytesPersec", "Write Rate");
-                    AddSpaceSensors(device, instanceName, logicalSpace);
+                    if (!string.IsNullOrWhiteSpace(item.LifeRemaining))
+                        device.Sensors.Add(new StorageLiveFallbackSensor(SensorType.Level, "Life Remaining", item.LifeRemaining));
+                }
+                foreach (PhysicalDiskObservation observation in _activityCache.Concat(_volumeCache))
+                {
+                    List<StorageLiveFallbackDeviceMetadata> matches = metadata
+                        .Where(item => !string.IsNullOrWhiteSpace(item.PnpId) &&
+                            string.Equals(item.PnpId, observation.PnpId, StringComparison.OrdinalIgnoreCase))
+                        .ToList();
+                    if (matches.Count != 1 || !devices.TryGetValue(matches[0].Index, out StorageLiveFallbackDevice device))
+                        continue;
+                    device.Sensors.AddRange(observation.Sensors);
                 }
 
                 return devices.Values
                     .OrderBy(device => device.Index)
                     .ToList();
             }
+        }
+
+        private static void RefreshMetadata()
+        {
+            bool diskQuerySucceeded = WmiQueryHelper.TryWmiQuery(
+                "SELECT Index, Model, PNPDeviceID, InterfaceType, MediaType FROM Win32_DiskDrive",
+                out List<ManagementObject> disks);
+            List<SmartLifeInfo> smartLifeInfos = diskQuerySucceeded
+                ? StorageSmartInfoHelper.GetSmartLifeInfos(WmiQueryHelper.WmiQuery)
+                : new List<SmartLifeInfo>();
+            var metadata = new List<StorageLiveFallbackDeviceMetadata>();
+            string signature = string.Empty;
+            try
+            {
+                string[] diskPnpIds = disks.Select(disk => disk["PNPDeviceID"] as string).ToArray();
+                signature = BuildDiskInventorySignature(disks);
+                foreach (ManagementObject disk in disks)
+                {
+                    if (!TryGetInt32(disk["Index"], out int index))
+                        continue;
+                    string pnpId = disk["PNPDeviceID"] as string;
+                    string name = HardwareReportFormatHelper.Safe(disk["Model"]);
+                    if (name == "N/A")
+                        name = "Disk " + index.ToString(CultureInfo.InvariantCulture);
+                    SmartLifeInfo lifeInfo = StorageSmartInfoHelper.FindSmartLifeInfoForDisk(pnpId, diskPnpIds, smartLifeInfos);
+                    string lifeRemaining = lifeInfo == null ? null : HardwareReportFormatHelper.FormatSmartLifeInfo(lifeInfo.RemainingPercent, lifeInfo.UsedPercent);
+                    string interfaceType = StorageReportHelper.IsNvmePnpId(pnpId) ? "NVMe" : HardwareReportFormatHelper.Safe(disk["InterfaceType"]);
+                    string mediaType = HardwareReportFormatHelper.Safe(disk["MediaType"]);
+                    bool isExternal = mediaType.IndexOf("external", StringComparison.OrdinalIgnoreCase) >= 0;
+                    metadata.Add(new StorageLiveFallbackDeviceMetadata(index, name, pnpId, lifeRemaining, interfaceType, isExternal));
+                }
+            }
+            finally
+            {
+                WmiQueryHelper.DisposeAll(disks);
+            }
+            if (diskQuerySucceeded)
+            {
+                _metadataCache = metadata;
+                if (!string.Equals(_metadataInventorySignature, signature, StringComparison.Ordinal))
+                    InvalidateActivityAndVolume();
+                _metadataInventorySignature = signature;
+            }
+            _metadataCacheTimeUtc = DateTime.UtcNow;
+        }
+
+        private static void RefreshActivity()
+        {
+            DiskIdentitySnapshot before = ReadDiskIdentitySnapshot();
+            bool activityQuerySucceeded = WmiQueryHelper.TryWmiQuery(
+                "SELECT Name, DiskReadBytesPersec, DiskWriteBytesPersec, PercentDiskReadTime, " +
+                "PercentDiskWriteTime, PercentDiskTime FROM Win32_PerfFormattedData_PerfDisk_PhysicalDisk",
+                out List<ManagementObject> rows);
+            DiskIdentitySnapshot after = ReadDiskIdentitySnapshot();
+            var observations = new List<PhysicalDiskObservation>();
+            try
+            {
+                if (!before.QuerySucceeded || !after.QuerySucceeded || !activityQuerySucceeded ||
+                    !string.Equals(before.Signature, after.Signature, StringComparison.Ordinal))
+                {
+                    if (before.QuerySucceeded && after.QuerySucceeded &&
+                        !string.Equals(before.Signature, after.Signature, StringComparison.Ordinal))
+                    {
+                        InvalidateActivityAndVolume();
+                        RefreshMetadataAfterInventoryChange(after.Signature);
+                    }
+                    else
+                    {
+                        // Keep a recent complete sample briefly while WMI recovers,
+                        // but do not display old activity and space readings indefinitely.
+                        DateTime failedAt = DateTime.UtcNow;
+                        if (IsActivitySampleExpired(_activityLastSuccessfulSampleTimeUtc, failedAt))
+                            InvalidateActivityAndVolume();
+                        _activityCacheTimeUtc = failedAt;
+                        _volumeCacheTimeUtc = failedAt;
+                    }
+                    return;
+                }
+
+                if (!string.Equals(_metadataInventorySignature, before.Signature, StringComparison.Ordinal))
+                    RefreshMetadataAfterInventoryChange(before.Signature);
+
+                foreach (ManagementObject row in rows)
+                {
+                    string instanceName = HardwareReportFormatHelper.Safe(row["Name"]);
+                    if (!TryParsePhysicalDiskIndex(instanceName, out int index) || !before.UniqueIdentities.TryGetValue(index, out string pnpId))
+                        continue;
+                    var sensors = new List<StorageLiveFallbackSensor>();
+                    AddPercentSensor(sensors, row, "PercentDiskReadTime", "Read Activity");
+                    AddPercentSensor(sensors, row, "PercentDiskWriteTime", "Write Activity");
+                    AddPercentSensor(sensors, row, "PercentDiskTime", "Total Activity");
+                    AddThroughputSensor(sensors, row, "DiskReadBytesPersec", "Read Rate");
+                    AddThroughputSensor(sensors, row, "DiskWriteBytesPersec", "Write Rate");
+                    observations.Add(new PhysicalDiskObservation(index, pnpId, instanceName, sensors));
+                }
+            }
+            finally
+            {
+                WmiQueryHelper.DisposeAll(rows);
+            }
+            _activityCache = observations;
+            _activityInventorySignature = before.Signature;
+            _activityLastSuccessfulSampleTimeUtc = DateTime.UtcNow;
+            _activityCacheTimeUtc = _activityLastSuccessfulSampleTimeUtc;
+        }
+
+        private static void RefreshVolume()
+        {
+            bool volumeQuerySucceeded = WmiQueryHelper.TryWmiQuery(
+                "SELECT DeviceID, Size, FreeSpace FROM Win32_LogicalDisk WHERE DriveType = 3", out List<ManagementObject> logicalDisks);
+            var result = new List<PhysicalDiskObservation>();
+            try
+            {
+                if (!volumeQuerySucceeded || string.IsNullOrWhiteSpace(_activityInventorySignature))
+                {
+                    if (volumeQuerySucceeded)
+                        _volumeCache.Clear();
+                    _volumeInventorySignature = _activityInventorySignature;
+                    _volumeCacheTimeUtc = DateTime.UtcNow;
+                    return;
+                }
+                Dictionary<string, LogicalDiskSpace> logicalSpace = BuildLogicalDiskSpace(logicalDisks);
+                foreach (PhysicalDiskObservation activity in _activityCache)
+                {
+                    var sensors = new List<StorageLiveFallbackSensor>();
+                    AddSpaceSensors(sensors, activity.InstanceName, logicalSpace);
+                    if (sensors.Count > 0)
+                        result.Add(new PhysicalDiskObservation(activity.Index, activity.PnpId, activity.InstanceName, sensors));
+                }
+            }
             finally
             {
                 WmiQueryHelper.DisposeAll(logicalDisks);
-                WmiQueryHelper.DisposeAll(performanceRows);
             }
+            _volumeCache = result;
+            _volumeInventorySignature = _activityInventorySignature;
+            _volumeCacheTimeUtc = DateTime.UtcNow;
         }
 
-        private static List<StorageLiveFallbackDeviceMetadata> GetMetadata()
+        private static DiskIdentitySnapshot ReadDiskIdentitySnapshot()
         {
-            lock (CacheLock)
+            bool succeeded = WmiQueryHelper.TryWmiQuery(
+                "SELECT Index, PNPDeviceID FROM Win32_DiskDrive", out List<ManagementObject> disks);
+            var identities = new Dictionary<int, string>();
+            string signature = string.Empty;
+            try
             {
-                if (DateTime.UtcNow - _metadataCacheTimeUtc < MetadataCacheDuration)
-                    return new List<StorageLiveFallbackDeviceMetadata>(_metadataCache);
-
-                List<ManagementObject> disks = WmiQueryHelper.WmiQuery(
-                    "SELECT Index, Model, PNPDeviceID, InterfaceType, MediaType FROM Win32_DiskDrive");
-                List<SmartLifeInfo> smartLifeInfos = StorageSmartInfoHelper.GetSmartLifeInfos(WmiQueryHelper.WmiQuery);
-                var metadata = new List<StorageLiveFallbackDeviceMetadata>();
-
-                try
-                {
-                    foreach (ManagementObject disk in disks)
+                signature = BuildDiskInventorySignature(disks);
+                foreach (var group in disks
+                    .Select(disk => new
                     {
-                        if (!TryGetInt32(disk["Index"], out int index))
-                            continue;
-
-                        string name = HardwareReportFormatHelper.Safe(disk["Model"]);
-                        if (name == "N/A")
-                            name = "Disk " + index.ToString(CultureInfo.InvariantCulture);
-
-                        SmartLifeInfo lifeInfo = StorageSmartInfoHelper.FindSmartLifeInfoForDisk(disk, smartLifeInfos);
-                        string lifeRemaining = lifeInfo == null
-                            ? null
-                            : HardwareReportFormatHelper.FormatSmartLifeInfo(
-                                lifeInfo.RemainingPercent,
-                                lifeInfo.UsedPercent);
-
-                        string interfaceType = HardwareReportFormatHelper.Safe(disk["InterfaceType"]);
-                        string mediaType = HardwareReportFormatHelper.Safe(disk["MediaType"]);
-                        bool isExternal = mediaType.IndexOf("external", StringComparison.OrdinalIgnoreCase) >= 0;
-
-                        metadata.Add(new StorageLiveFallbackDeviceMetadata(
-                            index,
-                            name,
-                            lifeRemaining,
-                            interfaceType,
-                            isExternal));
-                    }
-                }
-                finally
+                        Disk = disk,
+                        HasIndex = TryGetInt32(disk["Index"], out int index),
+                        Index = index,
+                        PnpId = disk["PNPDeviceID"] as string
+                    })
+                    .Where(item => item.HasIndex)
+                    .GroupBy(item => item.Index))
                 {
-                    WmiQueryHelper.DisposeAll(disks);
+                    if (group.Count() == 1 && !string.IsNullOrWhiteSpace(group.First().PnpId))
+                        identities[group.Key] = group.First().PnpId;
                 }
-
-                _metadataCache = metadata;
-                _metadataCacheTimeUtc = DateTime.UtcNow;
-                return new List<StorageLiveFallbackDeviceMetadata>(_metadataCache);
             }
+            finally
+            {
+                WmiQueryHelper.DisposeAll(disks);
+            }
+            return new DiskIdentitySnapshot(succeeded, signature, identities);
+        }
+
+        private static string BuildDiskInventorySignature(IEnumerable<ManagementObject> disks)
+        {
+            return string.Join("\n", disks
+                .Select(disk =>
+                {
+                    string index = HardwareReportFormatHelper.Safe(disk["Index"]);
+                    string pnpId = HardwareReportFormatHelper.Safe(disk["PNPDeviceID"]);
+                    return index + "=" + pnpId;
+                })
+                .OrderBy(item => item, StringComparer.OrdinalIgnoreCase));
+        }
+
+        private static void RefreshMetadataAfterInventoryChange(string currentSignature)
+        {
+            _metadataCacheTimeUtc = DateTime.MinValue;
+            RefreshMetadata();
+            _metadataInventorySignature = currentSignature;
+        }
+
+        private static void InvalidateActivityAndVolume()
+        {
+            _activityCache.Clear();
+            _volumeCache.Clear();
+            _activityInventorySignature = null;
+            _volumeInventorySignature = null;
+            _activityCacheTimeUtc = DateTime.MinValue;
+            _volumeCacheTimeUtc = DateTime.MinValue;
+            _activityLastSuccessfulSampleTimeUtc = DateTime.MinValue;
         }
 
         private static Dictionary<string, LogicalDiskSpace> BuildLogicalDiskSpace(
@@ -161,7 +307,7 @@ namespace TrayTemps
         }
 
         private static void AddSpaceSensors(
-            StorageLiveFallbackDevice device,
+            List<StorageLiveFallbackSensor> sensors,
             string performanceInstanceName,
             Dictionary<string, LogicalDiskSpace> logicalSpace)
         {
@@ -184,22 +330,22 @@ namespace TrayTemps
                 return;
 
             double usedPercent = 100d - (100d * totalFreeSpace / totalSize);
-            device.Sensors.Add(new StorageLiveFallbackSensor(
+            sensors.Add(new StorageLiveFallbackSensor(
                 SensorType.Load,
                 "Used Space",
                 usedPercent.ToString("0.0", CultureInfo.InvariantCulture) + " %"));
-            device.Sensors.Add(new StorageLiveFallbackSensor(
+            sensors.Add(new StorageLiveFallbackSensor(
                 SensorType.Data,
                 "Free Space",
-                HardwareReportFormatHelper.SizeHuman(totalFreeSpace)));
-            device.Sensors.Add(new StorageLiveFallbackSensor(
+                HardwareReportFormatHelper.SizeHuman(totalFreeSpace, useBinaryUnitLabels: true)));
+            sensors.Add(new StorageLiveFallbackSensor(
                 SensorType.Data,
                 "Total Space",
-                HardwareReportFormatHelper.SizeHuman(totalSize)));
+                HardwareReportFormatHelper.SizeHuman(totalSize, useBinaryUnitLabels: true)));
         }
 
         private static void AddPercentSensor(
-            StorageLiveFallbackDevice device,
+            List<StorageLiveFallbackSensor> sensors,
             ManagementObject row,
             string propertyName,
             string sensorName)
@@ -207,14 +353,14 @@ namespace TrayTemps
             if (!TryGetDouble(row[propertyName], out double value))
                 return;
 
-            device.Sensors.Add(new StorageLiveFallbackSensor(
+            sensors.Add(new StorageLiveFallbackSensor(
                 SensorType.Load,
                 sensorName,
                 value.ToString("0.0", CultureInfo.InvariantCulture) + " %"));
         }
 
         private static void AddThroughputSensor(
-            StorageLiveFallbackDevice device,
+            List<StorageLiveFallbackSensor> sensors,
             ManagementObject row,
             string propertyName,
             string sensorName)
@@ -222,7 +368,7 @@ namespace TrayTemps
             if (!TryGetDouble(row[propertyName], out double value))
                 return;
 
-            device.Sensors.Add(new StorageLiveFallbackSensor(
+            sensors.Add(new StorageLiveFallbackSensor(
                 SensorType.Throughput,
                 sensorName,
                 HardwareReportFormatHelper.FormatBytesPerSecond(value)));
@@ -309,12 +455,14 @@ namespace TrayTemps
             internal StorageLiveFallbackDeviceMetadata(
                 int index,
                 string name,
+                string pnpId,
                 string lifeRemaining,
                 string interfaceType,
                 bool isExternal)
             {
                 Index = index;
                 Name = name;
+                PnpId = pnpId;
                 LifeRemaining = lifeRemaining;
                 InterfaceType = interfaceType;
                 IsExternal = isExternal;
@@ -322,9 +470,40 @@ namespace TrayTemps
 
             internal int Index { get; }
             internal string Name { get; }
+            internal string PnpId { get; }
             internal string LifeRemaining { get; }
             internal string InterfaceType { get; }
             internal bool IsExternal { get; }
+        }
+
+        private sealed class PhysicalDiskObservation
+        {
+            internal PhysicalDiskObservation(int index, string pnpId, string instanceName, List<StorageLiveFallbackSensor> sensors)
+            {
+                Index = index;
+                PnpId = pnpId;
+                InstanceName = instanceName;
+                Sensors = sensors;
+            }
+
+            internal int Index { get; }
+            internal string PnpId { get; }
+            internal string InstanceName { get; }
+            internal List<StorageLiveFallbackSensor> Sensors { get; }
+        }
+
+        private sealed class DiskIdentitySnapshot
+        {
+            internal DiskIdentitySnapshot(bool querySucceeded, string signature, Dictionary<int, string> uniqueIdentities)
+            {
+                QuerySucceeded = querySucceeded;
+                Signature = signature ?? string.Empty;
+                UniqueIdentities = uniqueIdentities ?? new Dictionary<int, string>();
+            }
+
+            internal bool QuerySucceeded { get; }
+            internal string Signature { get; }
+            internal Dictionary<int, string> UniqueIdentities { get; }
         }
 
         private struct LogicalDiskSpace

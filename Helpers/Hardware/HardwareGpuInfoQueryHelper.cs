@@ -13,51 +13,64 @@ namespace TrayTemps
     {
         internal static HardwareDiscoveryResult GetGpuInfo(Func<string, List<ManagementObject>> wmiQuery)
         {
-            var sb = new StringBuilder();
-            sb.Append(HardwareReportFormatHelper.Section("GPU"));
             var displayNames = new List<string>();
 
             var gpus = wmiQuery(
-                "SELECT Name, DriverVersion, DriverDate, VideoProcessor, AdapterRAM, PNPDeviceID, " +
-                "CurrentHorizontalResolution, CurrentVerticalResolution, CurrentRefreshRate " +
+                "SELECT Name, DriverVersion, DriverDate, VideoProcessor, AdapterRAM, PNPDeviceID " +
                 "FROM Win32_VideoController");
             try
             {
                 if (gpus.Count == 0)
-                {
-                    sb.AppendLine();
-                    sb.AppendLine("  No GPU information found.");
-                    return new HardwareDiscoveryResult("Unknown GPU", sb.ToString(), displayNames, 0);
-                }
+                    return new HardwareDiscoveryResult("Unknown GPU", () => FormatGpuInventory(Array.Empty<GpuInfoRecord>()), displayNames, 0);
 
-                int index = 1;
-                string displayResolutionSummary = GetDisplayResolutionSummary();
-                bool hasDisplayResolutionSummary = !string.IsNullOrWhiteSpace(displayResolutionSummary);
-                string resolutionLabel = hasDisplayResolutionSummary
-                    ? (displayResolutionSummary.Contains(";") ? "Current Resolutions" : "Current Resolution")
-                    : "Resolution";
-
+                var records = new List<GpuInfoRecord>(gpus.Count);
+                var dxgiAdapters = DxgiAdapterInventory.Read();
+                string[] windowsPnpIds = gpus.Select(gpu => gpu["PNPDeviceID"] as string).ToArray();
+                string amdSoftwareVersion = null;
+                bool checkedAmdSoftware = false;
+                int gpuIndex = 0;
                 foreach (var gpu in gpus)
                 {
-                    string name = HardwareReportFormatHelper.NormalizeUnknownValue(gpu["Name"]);
-                    if (name != "Unknown")
-                        displayNames.Add(name);
+                    gpuIndex++;
+                    string rawName = GetRawValue(gpu["Name"]);
+                    string normalizedName = HardwareReportFormatHelper.NormalizeUnknownValue(rawName);
+                    if (normalizedName != "Unknown")
+                        displayNames.Add(normalizedName);
 
-                    sb.Append(HardwareReportFormatHelper.Group($"GPU #{index++}"));
+                    string rawPnpId = GetRawValue(gpu["PNPDeviceID"]);
+                    string rawDriverVersion = GetRawValue(gpu["DriverVersion"]);
+                    string nvidiaDriverVersion = IsNvidiaGpu(rawName ?? string.Empty, rawPnpId ?? string.Empty) &&
+                        TryConvertNvidiaDriverVersion(HardwareReportFormatHelper.NormalizeUnknownValue(rawDriverVersion), out string convertedVersion)
+                            ? convertedVersion : null;
+                    var adapter = DxgiAdapterInventory.Match(rawPnpId, windowsPnpIds, dxgiAdapters);
+                    VramReading vram = GetGpuVram(gpu, adapter, gpus.Count == 1);
+                    records.Add(new GpuInfoRecord(
+                        gpuIndex,
+                        rawName,
+                        rawPnpId,
+                        rawDriverVersion,
+                        nvidiaDriverVersion,
+                        GetRawValue(gpu["DriverDate"]),
+                        GetRawValue(gpu["VideoProcessor"]),
+                        vram.Bytes,
+                        vram.Source,
+                        adapter?.SharedBytes));
 
-                    string width = HardwareReportFormatHelper.Safe(gpu["CurrentHorizontalResolution"]);
-                    string height = HardwareReportFormatHelper.Safe(gpu["CurrentVerticalResolution"]);
-                    string refresh = HardwareReportFormatHelper.Safe(gpu["CurrentRefreshRate"]);
-                    string resolutionValue = hasDisplayResolutionSummary
-                        ? displayResolutionSummary
-                        : $"{width} x {height} @ {refresh}Hz";
-                    AppendGpuDetailsFields(sb, gpu, resolutionLabel, resolutionValue);
+                    if (!checkedAmdSoftware && IsAmdGpu(rawName ?? string.Empty, rawPnpId ?? string.Empty))
+                    {
+                        checkedAmdSoftware = true;
+                        TryGetAmdSoftwareVersion(out amdSoftwareVersion);
+                    }
                 }
 
                 string summary = displayNames.Count == 1
                     ? displayNames[0]
                     : displayNames.Count > 1 ? "Graphics Adapters" : "Unknown GPU";
-                return new HardwareDiscoveryResult(summary, sb.ToString(), displayNames, gpus.Count);
+                return new HardwareDiscoveryResult(
+                    summary,
+                    () => FormatGpuInventory(records, amdSoftwareVersion),
+                    displayNames,
+                    gpus.Count);
             }
             finally
             {
@@ -67,45 +80,59 @@ namespace TrayTemps
 
         internal static string FormatGpuDetails(string details, string selectedGpuName, string selectedGpuIdentifier)
         {
-            if (selectedGpuName == null && selectedGpuIdentifier == null)
-                return details;
-
             string section = HardwareReportFormatHelper.Section("GPU");
-            string selection =
+            string selection = selectedGpuName == null && selectedGpuIdentifier == null ? "" :
                 HardwareReportFormatHelper.Label("Selected GPU", selectedGpuName) + Environment.NewLine +
                 HardwareReportFormatHelper.Label("Identifier", selectedGpuIdentifier) + Environment.NewLine;
 
-            return details != null && details.StartsWith(section, StringComparison.Ordinal)
+            string inventory = details != null && details.StartsWith(section, StringComparison.Ordinal)
                 ? section + selection + details.Substring(section.Length)
                 : section + selection + (details ?? string.Empty);
+            return inventory + FormatDisplays();
         }
 
-        private static void AppendGpuDetailsFields(StringBuilder sb, ManagementObject gpu, string resolutionLabel, string resolutionValue)
+        private static string FormatGpuInventory(
+            IReadOnlyList<GpuInfoRecord> records,
+            string amdSoftwareVersion = null)
         {
-            sb.AppendLine(HardwareReportFormatHelper.Label("Name", gpu["Name"]));
-            sb.AppendLine(HardwareReportFormatHelper.Label("Driver", GetGpuDriverVersionText(gpu)));
-            sb.AppendLine(HardwareReportFormatHelper.Label("Driver Date", HardwareReportFormatHelper.FormatWmiDate(HardwareReportFormatHelper.Safe(gpu["DriverDate"]))));
-            sb.AppendLine(HardwareReportFormatHelper.Label("Video Processor", gpu["VideoProcessor"]));
-            sb.AppendLine(HardwareReportFormatHelper.Label("Dedicated VRAM", GetGpuVramText(gpu)));
-            sb.AppendLine(HardwareReportFormatHelper.Label(resolutionLabel, resolutionValue));
-            sb.AppendLine(HardwareReportFormatHelper.Label("PNP Device ID", gpu["PNPDeviceID"]));
+            var sb = new StringBuilder();
+            sb.Append(HardwareReportFormatHelper.Section("GPU"));
+            if (records == null || records.Count == 0)
+            {
+                sb.AppendLine();
+                sb.AppendLine("  No GPU information found.");
+                return sb.ToString();
+            }
+
+            foreach (GpuInfoRecord gpu in records)
+            {
+                sb.Append(HardwareReportFormatHelper.Group($"GPU #{gpu.Index}"));
+                sb.AppendLine(HardwareReportFormatHelper.Label("Name", gpu.Name));
+                sb.AppendLine(HardwareReportFormatHelper.Label("Windows Driver Version",
+                    HardwareReportFormatHelper.NormalizeUnknownValue(gpu.WindowsDriverVersion)));
+                if (!string.IsNullOrEmpty(gpu.NvidiaDriverVersion))
+                    sb.AppendLine(HardwareReportFormatHelper.Label("NVIDIA Driver Version", gpu.NvidiaDriverVersion));
+                sb.AppendLine(HardwareReportFormatHelper.Label("Driver Date", HardwareReportFormatHelper.FormatWmiDate(gpu.DriverDate)));
+                sb.AppendLine(HardwareReportFormatHelper.Label("Video Processor", gpu.VideoProcessor));
+                sb.AppendLine(HardwareReportFormatHelper.Label("Dedicated VRAM", gpu.VramBytes.HasValue
+                    ? FormatVram(gpu.VramBytes.Value) : "N/A"));
+                if (gpu.VramBytes.HasValue)
+                    sb.AppendLine(HardwareReportFormatHelper.Label("Memory Source", gpu.VramSource));
+                if (gpu.SharedBytes.HasValue)
+                    sb.AppendLine(HardwareReportFormatHelper.Label("Shared System Memory", FormatVram(gpu.SharedBytes.Value)));
+                sb.AppendLine(HardwareReportFormatHelper.Label("PNP Device ID", gpu.PnpDeviceId));
+            }
+
+            if (!string.IsNullOrWhiteSpace(amdSoftwareVersion))
+            {
+                sb.Append(HardwareReportFormatHelper.Group("Installed Graphics Software"));
+                sb.AppendLine(HardwareReportFormatHelper.Label("AMD Software Version", amdSoftwareVersion));
+            }
+            return sb.ToString();
         }
 
-        private static string GetGpuDriverVersionText(ManagementObject gpu)
-        {
-            string rawVersion = HardwareReportFormatHelper.NormalizeUnknownValue(gpu["DriverVersion"]);
-            string gpuName = HardwareReportFormatHelper.Safe(gpu["Name"]);
-            string pnpId = HardwareReportFormatHelper.Safe(gpu["PNPDeviceID"]);
-
-            if (IsNvidiaGpu(gpuName, pnpId) && TryConvertNvidiaDriverVersion(rawVersion, out string nvidiaVersion))
-                return nvidiaVersion;
-
-            if (IsAmdGpu(gpuName, pnpId) && TryGetAmdSoftwareVersion(out string amdVersion))
-                return amdVersion;
-
-            // Intel's familiar DCH version uses the same four-part form exposed by WMI.
-            return rawVersion;
-        }
+        private static string FormatVram(ulong bytes) =>
+            HardwareReportFormatHelper.SizeHuman(bytes, useBinaryUnitLabels: true);
 
         private static bool IsNvidiaGpu(string name, string pnpId)
         {
@@ -201,16 +228,70 @@ namespace TrayTemps
             return parts.All(part => part.Length > 0 && part.Length <= 4 && part.All(char.IsDigit));
         }
 
-        private static string GetGpuVramText(ManagementObject gpu)
+        private static VramReading GetGpuVram(ManagementObject gpu, DxgiAdapterInventory.Adapter adapter, bool singleController)
         {
+            if (adapter != null)
+                return new VramReading(adapter.DedicatedBytes, "DXGI");
 
-            if (TryGetGpuVramFromRegistry(gpu, out ulong bytes) && bytes > 0)
-                return HardwareReportFormatHelper.SizeHuman(bytes);
+            // Legacy registry entries may share a model name. On a multi-adapter
+            // system only use Windows data owned by the individual controller.
+            if (singleController && TryGetGpuVramFromRegistry(gpu, out ulong bytes) && bytes > 0)
+                return new VramReading(bytes, "Windows display registry");
 
             if (TryGetGpuVramFromWmi(gpu, out bytes) && bytes > 0)
-                return HardwareReportFormatHelper.SizeHuman(bytes);
+                return new VramReading(bytes, "WMI (32-bit capacity)");
 
-            return "N/A";
+            return new VramReading(null, null);
+        }
+
+        private sealed class GpuInfoRecord
+        {
+            internal GpuInfoRecord(
+                int index,
+                string name,
+                string pnpDeviceId,
+                string windowsDriverVersion,
+                string nvidiaDriverVersion,
+                string driverDate,
+                string videoProcessor,
+                ulong? vramBytes,
+                string vramSource,
+                ulong? sharedBytes)
+            {
+                Index = index;
+                Name = name;
+                PnpDeviceId = pnpDeviceId;
+                WindowsDriverVersion = windowsDriverVersion;
+                NvidiaDriverVersion = nvidiaDriverVersion;
+                DriverDate = driverDate;
+                VideoProcessor = videoProcessor;
+                VramBytes = vramBytes;
+                VramSource = vramSource;
+                SharedBytes = sharedBytes;
+            }
+
+            internal int Index { get; }
+            internal string Name { get; }
+            internal string PnpDeviceId { get; }
+            internal string WindowsDriverVersion { get; }
+            internal string NvidiaDriverVersion { get; }
+            internal string DriverDate { get; }
+            internal string VideoProcessor { get; }
+            internal ulong? VramBytes { get; }
+            internal string VramSource { get; }
+            internal ulong? SharedBytes { get; }
+        }
+
+        private struct VramReading
+        {
+            internal VramReading(ulong? bytes, string source)
+            {
+                Bytes = bytes;
+                Source = source;
+            }
+
+            internal ulong? Bytes { get; }
+            internal string Source { get; }
         }
 
         private static bool TryGetGpuVramFromWmi(ManagementObject gpu, out ulong bytes)
@@ -316,25 +397,30 @@ namespace TrayTemps
             return false;
         }
 
-        private static string GetDisplayResolutionSummary()
+        private static string FormatDisplays()
         {
+            var report = new StringBuilder(HardwareReportFormatHelper.Group("Displays"));
             try
             {
-                var resolutions = Screen.AllScreens
-                    .Select(screen => $"{screen.Bounds.Width}x{screen.Bounds.Height}")
-                    .Where(text => !string.IsNullOrWhiteSpace(text))
-                    .ToList();
-
-                if (resolutions.Count == 0)
-                    return null;
-
-                return string.Join("; ", resolutions);
+                var screens = Screen.AllScreens;
+                if (screens.Length == 0)
+                    return report.AppendLine("  No active displays reported.").ToString();
+                for (int index = 0; index < screens.Length; index++)
+                {
+                    Screen screen = screens[index];
+                    var bounds = screen.Bounds;
+                    string label = screen.Primary ? $"Display {index + 1} (primary)" : $"Display {index + 1}";
+                    report.AppendLine(HardwareReportFormatHelper.Label(label, $"{bounds.Width} × {bounds.Height}"));
+                }
             }
             catch
             {
-                return null;
+                report.AppendLine("  Active display information is unavailable.");
             }
+            return report.ToString();
         }
+
+        private static string GetRawValue(object value) => value?.ToString();
 
         private static bool IsGpuRegistryMatch(RegistryKey adapterKey, string gpuName, string pnpId)
         {

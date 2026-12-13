@@ -79,7 +79,7 @@
       <Private>True</Private>
     </Reference>
     <Reference Include="Microsoft.Bcl.AsyncInterfaces">
-      <HintPath>$(NuGetPackageRoot)\microsoft.bcl.asyncinterfaces\10.0.8\lib\net462\Microsoft.Bcl.AsyncInterfaces.dll</HintPath>
+      <HintPath>$(NuGetPackageRoot)\microsoft.bcl.asyncinterfaces\10.0.16\lib\net462\Microsoft.Bcl.AsyncInterfaces.dll</HintPath>
       <Private>True</Private>
     </Reference>
     <Reference Include="System" />
@@ -97,7 +97,7 @@
       <Private>True</Private>
     </Reference>
     <Reference Include="System.IO.Pipelines">
-      <HintPath>$(NuGetPackageRoot)\system.io.pipelines\10.0.8\lib\net462\System.IO.Pipelines.dll</HintPath>
+      <HintPath>$(NuGetPackageRoot)\system.io.pipelines\10.0.16\lib\net462\System.IO.Pipelines.dll</HintPath>
       <Private>True</Private>
     </Reference>
     <Reference Include="System.Numerics" />
@@ -118,7 +118,7 @@
       <Private>True</Private>
     </Reference>
     <Reference Include="System.Text.Encodings.Web">
-      <HintPath>$(NuGetPackageRoot)\system.text.encodings.web\10.0.8\lib\net462\System.Text.Encodings.Web.dll</HintPath>
+      <HintPath>$(NuGetPackageRoot)\system.text.encodings.web\10.0.16\lib\net462\System.Text.Encodings.Web.dll</HintPath>
       <Private>True</Private>
     </Reference>
     <Reference Include="Microsoft.CSharp" />
@@ -130,7 +130,7 @@
     </Reference>
     <Reference Include="System.Net.Http" />
     <Reference Include="System.Text.Json">
-      <HintPath>$(NuGetPackageRoot)\system.text.json\10.0.8\lib\net462\System.Text.Json.dll</HintPath>
+      <HintPath>$(NuGetPackageRoot)\system.text.json\10.0.16\lib\net462\System.Text.Json.dll</HintPath>
       <Private>True</Private>
     </Reference>
     <Reference Include="System.Threading.Tasks.Extensions">
@@ -237,6 +237,7 @@
     <Compile Include="Helpers\Hardware\HardwareDialogTextHelper.cs" />
     <Compile Include="Helpers\Hardware\ComponentDisplayNameHelper.cs" />
     <Compile Include="Helpers\Hardware\HardwareDiscoveryResult.cs" />
+    <Compile Include="Helpers\Hardware\DxgiAdapterInventory.cs" />
     <Compile Include="Helpers\Hardware\HardwareReportFormatHelper.cs" />
     <Compile Include="Helpers\Tray\TrayIconCacheKeyHelper.cs" />
     <Compile Include="Helpers\Formatting\ValueHelper.cs" />
@@ -335,7 +336,7 @@
       <Version>10.0.10</Version>
     </PackageReference>
     <PackageReference Include="System.Text.Json">
-      <Version>10.0.8</Version>
+      <Version>10.0.16</Version>
     </PackageReference>
     <PackageReference Include="System.Runtime.CompilerServices.Unsafe">
       <Version>6.1.2</Version>

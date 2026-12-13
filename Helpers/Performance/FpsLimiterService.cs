@@ -31,7 +31,6 @@ namespace TrayTemps
         private string _attachedPath = "", _attachedName = "";
         private readonly Dictionary<int, DateTime> _rejectedCandidates = new Dictionary<int, DateTime>();
         private readonly Dictionary<int, DateTime> _rendererRetries = new Dictionary<int, DateTime>();
-        private static readonly char[] Separators = { ',', ';', '\r', '\n' };
         internal bool Enabled { get; private set; }
         internal bool IsBusy { get; private set; }
         internal string StatusText { get; private set; } = "Disabled";
@@ -265,13 +264,9 @@ namespace TrayTemps
 
         private bool IsExcluded(string name) => IsExcludedByConfiguration(name, _configuration);
 
-        private static bool IsExcludedByConfiguration(string name, FpsLimiterConfiguration configuration)
-        {
-            var user = (configuration.ExcludedProcesses ?? "").Split(Separators, StringSplitOptions.RemoveEmptyEntries)
-                .Select(item => item.Trim()).Where(item => item.Length != 0);
-            return FpsLimiterGameDetection.IsDefaultExcluded(name) ||
-                user.Any(item => string.Equals(item.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? item.Substring(0, item.Length - 4) : item, name, StringComparison.OrdinalIgnoreCase));
-        }
+        private static bool IsExcludedByConfiguration(string name, FpsLimiterConfiguration configuration) =>
+            FpsLimiterGameDetection.IsDefaultExcluded(name) ||
+            FpsLimiterGameDetection.MatchesExcludedProcess(name, configuration.ExcludedProcesses);
 
         private async void Discovery_Tick(object sender, EventArgs args)
             => await DiscoverForegroundAsync();

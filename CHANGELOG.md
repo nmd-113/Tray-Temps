@@ -1,5 +1,36 @@
 # Changelog
 
+## 2.5.1.3
+
+### Added
+
+- An **Excluded processes** list for automatic OSD visibility in **OSD Settings → General**. It accepts exact process names with or without `.exe`, and loading a preset preserves the list.
+- A **Refresh** action for hardware reports and an **Include device IDs** option for copied reports. Serial numbers and other device identifiers are omitted from copies by default.
+
+### Changed
+
+- Reorganized CPU, GPU, memory, storage, motherboard and BIOS reports. Updated memory units, GPU adapter and active display reporting, and storage SMART and live sensor matching.
+- Live hardware sensors poll while the Sensors page is visible. Copy All can fetch a fresh sensor snapshot on demand.
+- ETW flushes run off the UI thread, and tray icons avoid unnecessary redraws when only one device's color changes.
+
+### Fixed
+
+- Windows Start and Search no longer trigger the game-only OSD. Saving an updated exclusion list invalidates the previous detection result.
+- Performance History opens centered on the main window's display. The OSD priority hint stays aligned below the order buttons, and the hardware dialog actions fit along the bottom at its minimum size.
+- Sensor polling handles individual device failures. The main telemetry timers pause during lock or suspend and resume when the session is available again.
+- Improved font, graphics and tray icon cleanup. The app can fall back to a system font if an embedded font is unavailable.
+- FPS capture reports the specific ETW startup error, avoids repeated attempts after access is denied, and can retry if the running trace consumer exits.
+
+### Maintenance
+
+- Updated the bundled System.Text.Json package and its related assemblies to 10.0.16.
+- Verified live Direct3D 11 capture for FPS, 1% Low, frametime, graph updates and clean ETW shutdown with an elevated test process.
+
+### Known limitations
+
+- FPS telemetry requires Windows permission to control ETW sessions. Run TrayTemps as administrator if Windows denies access.
+- True exclusive fullscreen can hide the desktop OSD. Use borderless mode when you need the overlay.
+
 ## 2.5.1.2
 
 ### Added

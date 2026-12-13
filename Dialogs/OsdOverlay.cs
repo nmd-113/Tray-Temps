@@ -740,16 +740,30 @@ namespace TrayTemps
         private GraphicsPath CreateTextPath(Graphics graphics, string text)
         {
             var path = new GraphicsPath();
+            try
+            {
+                AppendTextPath(path, graphics, text ?? string.Empty);
+                return path;
+            }
+            catch
+            {
+                path.Dispose();
+                throw;
+            }
+        }
+
+        private void AppendTextPath(GraphicsPath path, Graphics graphics, string text)
+        {
             float emSize = graphics.DpiY * _displayFont.SizeInPoints / 72f;
             if (IsAscii(text))
             {
-                AddTextPathRun(path, graphics, text ?? string.Empty, _displayFont.FontFamily, _displayFont, emSize, 0f, null);
-                return path;
+                AddTextPathRun(path, graphics, text, _displayFont.FontFamily, _displayFont, emSize, 0f, null);
+                return;
             }
 
-            UnicodeTextRun[] runs = GetUnicodeTextRuns(graphics, text ?? string.Empty, emSize);
+            UnicodeTextRun[] runs = GetUnicodeTextRuns(graphics, text, emSize);
             if (runs.Length == 0)
-                return path;
+                return;
 
             float x = 0f;
             using (StringFormat format = StringFormat.GenericTypographic)
@@ -768,7 +782,6 @@ namespace TrayTemps
                 }
             }
 
-            return path;
         }
 
         private UnicodeTextRun[] GetUnicodeTextRuns(

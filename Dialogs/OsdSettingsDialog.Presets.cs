@@ -20,6 +20,7 @@ namespace TrayTemps
             var normalized = _mainForm.NormalizeOsdConfiguration(preset);
             normalized.Enabled = _configuration.Enabled;
             normalized.ShowOnlyInGames = gameOnlyOsd.Checked;
+            normalized.ExcludedProcesses = excludedProcesses.Text;
             normalized.HotkeyEnabled = hotkeyEnabled.Checked;
             normalized.HotkeyModifiers = (int)_hotkeyModifiers;
             normalized.HotkeyKey = (int)_hotkeyKey;

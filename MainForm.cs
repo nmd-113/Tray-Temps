@@ -1,4 +1,5 @@
 ﻿using LibreHardwareMonitor.Hardware;
+using Microsoft.Win32;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -37,6 +38,7 @@ namespace TrayTemps
         private const int DefaultIconSizePercent = 90;
         private const int StartupTaskQueryTimeoutMs = 2000;
         private const int MaximumFpsStartFailures = 3;
+        private bool _fpsTraceAccessDenied;
         private const int OsdHotkeyId = 0x5453;
         private const int OsdHotkeyTestId = 0x5454;
         private const float SingleTrayTextPadding = 0.25f;
@@ -87,6 +89,7 @@ namespace TrayTemps
         private OsdConfiguration _osdPreviewConfiguration;
         private Task<bool> _osdGameInspection;
         private int _osdGameProcessId;
+        private string _osdGameInspectionExclusions;
         private long _osdGameInspectionAt;
         private bool _osdGameDetected;
         private OsdOverlay _osdOverlay;
@@ -182,6 +185,9 @@ namespace TrayTemps
             (!Visible || WindowState == FormWindowState.Minimized || _restoreLastWindowBoundsWhenShown);
 
         private readonly object _hardwareUpdateLock = new object();
+        private readonly Dictionary<HardwareDetailsDialog, Func<Task<string>>> _gpuDisplayReports =
+            new Dictionary<HardwareDetailsDialog, Func<Task<string>>>();
+        private readonly Dictionary<IHardware, long> _hardwareSampleTimes = new Dictionary<IHardware, long>();
         private readonly List<HardwareDetailsDialog> _openHardwareDialogs = new List<HardwareDetailsDialog>();
 
         private string _trayFontFamily;
@@ -449,6 +455,7 @@ namespace TrayTemps
                 // Keep the loaded size before Windows can move the hidden window.
                 _lastNormalWindowBounds = Bounds;
                 CacheDisplaySettings();
+                SubscribeToSessionChanges();
 
                 if (!PromptForElevationAtStartupIfNeeded())
                     return;
@@ -570,6 +577,65 @@ namespace TrayTemps
             });
         }
 
+        private bool _sessionLocked, _systemSuspended, _sessionEventsSubscribed;
+        private bool TelemetryPaused => _sessionLocked || _systemSuspended;
+
+        private void SubscribeToSessionChanges()
+        {
+            try
+            {
+                SystemEvents.SessionSwitch += SystemEvents_SessionSwitch;
+                _sessionEventsSubscribed = true;
+            }
+            catch (InvalidOperationException ex)
+            {
+                Debug.WriteLine("Session change notifications unavailable: " + ex.Message);
+            }
+        }
+
+        private void SystemEvents_SessionSwitch(object sender, SessionSwitchEventArgs e)
+        {
+            if (e.Reason != SessionSwitchReason.SessionLock && e.Reason != SessionSwitchReason.SessionUnlock)
+                return;
+            try
+            {
+                BeginInvoke((MethodInvoker)delegate
+                {
+                    if (_isShutdownInitiated || _resourcesDisposed) return;
+                    bool locked = e.Reason == SessionSwitchReason.SessionLock;
+                    if (_sessionLocked == locked) return;
+                    _sessionLocked = locked;
+                    RefreshTelemetryAvailability();
+                });
+            }
+            catch (InvalidOperationException)
+            {
+                // The window handle can disappear during shutdown.
+            }
+        }
+
+        private void RefreshTelemetryAvailability()
+        {
+            if (!_settingsLoaded || _isShutdownInitiated || _resourcesDisposed) return;
+            if (TelemetryPaused)
+            {
+                _tempTimer.Stop();
+                _osdGameTimer.Stop();
+                _osdOverlay?.Hide();
+                _fpsTimer.Stop();
+                _fpsMonitor?.PauseForegroundCapture();
+                _latestFrameStatistics = default;
+                _lastFpsOsdRefresh = 0;
+                _osdGameInspectionExclusions = null;
+                _osdGameDetected = false;
+                return;
+            }
+
+            SynchronizeFrameCapture();
+            if (_temperatureTimerConfigured && !_isRefreshingTemps)
+                TempTimer_Tick(this, EventArgs.Empty);
+        }
+
         private void QueueDpiRestart(DpiRestartRequest request)
         {
             if (_dpiRestartPending || IsDisposed || _isShutdownInitiated || _resourcesDisposed)
@@ -665,6 +731,9 @@ namespace TrayTemps
             const int WM_ENTERSIZEMOVE = 0x0231;
             const int WM_EXITSIZEMOVE = 0x0232;
             const int WM_DISPLAYCHANGE = 0x007E;
+            const int WM_POWERBROADCAST = 0x0218;
+            const int PBT_APMSUSPEND = 0x0004;
+            const int PBT_APMRESUMEAUTOMATIC = 0x0012;
             const int WM_SETTINGCHANGE = 0x001A;
             const int SPI_SETWORKAREA = 0x002F;
             const int HTLEFT = 10, HTRIGHT = 11, HTTOP = 12, HTTOPLEFT = 13;
@@ -723,9 +792,27 @@ namespace TrayTemps
 
             base.WndProc(ref m);
 
+            if (m.Msg == WM_POWERBROADCAST &&
+                (m.WParam == new IntPtr(PBT_APMSUSPEND) || m.WParam == new IntPtr(PBT_APMRESUMEAUTOMATIC)))
+            {
+                bool suspended = m.WParam == new IntPtr(PBT_APMSUSPEND);
+                if (_systemSuspended != suspended)
+                {
+                    _systemSuspended = suspended;
+                    RefreshTelemetryAvailability();
+                }
+            }
+
             if (m.Msg == WM_DISPLAYCHANGE ||
                 (m.Msg == WM_SETTINGCHANGE && m.WParam == new IntPtr(SPI_SETWORKAREA)))
                 QueueOsdDisplayRefresh();
+
+            if (m.Msg == WM_DISPLAYCHANGE && !_gpuDisplayRefreshPending &&
+                !_isShutdownInitiated && IsHandleCreated && _gpuDisplayReports?.Count > 0)
+            {
+                _gpuDisplayRefreshPending = true;
+                BeginInvoke((MethodInvoker)RefreshGpuDisplayReports);
+            }
 
             if (m.Msg == WM_DPICHANGED)
             {
@@ -996,7 +1083,8 @@ namespace TrayTemps
 
         private static Task<HardwareDiscoveryResult> StartHardwareInfoTask(
             string category,
-            Func<HardwareDiscoveryResult> factory)
+            Func<HardwareDiscoveryResult> factory,
+            bool reportErrors = false)
         {
             return Task.Run(() =>
             {
@@ -1007,6 +1095,8 @@ namespace TrayTemps
                 catch (Exception ex)
                 {
                     Debug.WriteLine("Background " + category + " discovery failed: " + ex);
+                    if (reportErrors)
+                        throw;
                     return new HardwareDiscoveryResult(
                         "Unknown " + category,
                         "Detailed " + category + " information is unavailable.",
@@ -1076,7 +1166,7 @@ namespace TrayTemps
             }).ConfigureAwait(false);
         }
 
-        private async Task<HardwareDiscoveryResult> LoadStorageInfoAsync(Task componentDiscoveryTask)
+        private async Task<HardwareDiscoveryResult> LoadStorageInfoAsync(Task componentDiscoveryTask, bool reportErrors = false)
         {
             bool diskQuerySucceeded = false;
             HardwareDiscoveryResult result = await StartHardwareInfoTask(
@@ -1093,6 +1183,8 @@ namespace TrayTemps
 
                     using (nativeData)
                     {
+                        if (reportErrors && !diskQuerySucceeded)
+                            throw new InvalidOperationException("Windows storage inventory is unavailable.");
                         componentDiscoveryTask.GetAwaiter().GetResult();
 
                         lock (_hardwareUpdateLock)
@@ -1107,12 +1199,12 @@ namespace TrayTemps
                             }
 
                             return StorageReportHelper.GetStorageInfo(
-                                _storageHardwares,
+                                GetStorageHardwares(_computer),
                                 UpdateHardwareRecursive,
                                 nativeData);
                         }
                     }
-                }).ConfigureAwait(false);
+                }, reportErrors).ConfigureAwait(false);
 
             _storageFallbackDiskQuerySucceeded = diskQuerySucceeded;
             return result;
@@ -1179,58 +1271,68 @@ namespace TrayTemps
                     UpdateOsd(GetCurrentKnownTemperature(_cpuTempSensor), GetCurrentKnownTemperature(_gpuTempSensor));
             });
 
-            Task applyCpuTask = ApplyBackgroundResultAsync(cpuInfoTask, info =>
+            Task applyCpuTask = ApplyInventoryResultAsync(cpuInfoTask, () => _cpuInfoTask, ApplyCpuInventory);
+            Task applyGpuTask = ApplyInventoryResultAsync(gpuInfoTask, () => _gpuInfoTask, ApplyGpuInventory);
+            Task applyRamTask = ApplyInventoryResultAsync(ramInfoTask, () => _ramInfoTask, ApplyRamInventory);
+            Task applyStorageTask = ApplyInventoryResultAsync(storageInfoTask, () => _storageInfoTask, info =>
             {
-                _wmiCpuDisplayNames = info.DisplayNames;
-                _wmiCpuCount = info.Count;
-                if ((_cpuHardwares == null || _cpuHardwares.Count == 0) && _wmiCpuCount > 0)
-                    ApplyWmiCpuFallbackDisplay();
-                else
-                    UpdateCpuModelText();
-                UpdateHardwareBrandImages();
-            });
-
-            Task applyGpuTask = ApplyBackgroundResultAsync(gpuInfoTask, info =>
-            {
-                _wmiGpuDisplayNames = info.DisplayNames;
-                if ((_gpuHardwares == null || _gpuHardwares.Count == 0) && _wmiGpuDisplayNames.Count > 0)
-                    ApplyWmiGpuFallbackDisplay();
-                else
-                    UpdateGpuModelText();
-                UpdateHardwareBrandImages();
-            });
-
-            Task applyRamTask = ApplyBackgroundResultAsync(ramInfoTask, info =>
-            {
-                _wmiRamModuleCount = info.Count;
-                ramDetails.Text = info.Summary;
-            });
-
-            Task applyStorageTask = ApplyBackgroundResultAsync(storageInfoTask, info =>
-            {
-                // WMI enumerates physical disks; LHM adds sensor nodes which may use
-                // controller labels such as "PCIe" rather than another physical disk.
-                _wmiStorageDisplayNames = info.DisplayNames;
-                UpdateStorageDetailsText();
+                ApplyStorageInventory(info);
                 PromptForElevationIfCriticalSensorsAreMissing(
                     storageFallbackDiscoveryCompleted: _storageFallbackDiskQuerySucceeded,
                     storageFallbackAvailable: info.Count > 0);
             });
+            Task applyMotherboardTask = ApplyInventoryResultAsync(motherboardInfoTask, () => _motherboardInfoTask, ApplyMotherboardInventory);
 
-            Task applyMotherboardTask = ApplyBackgroundResultAsync(motherboardInfoTask, info =>
+            await Task.WhenAll(applyComponentsTask, applyMemoryTask, applyCpuTask, applyGpuTask,
+                applyRamTask, applyStorageTask, applyMotherboardTask).ConfigureAwait(false);
+        }
+
+        private Task ApplyInventoryResultAsync(Task<HardwareDiscoveryResult> task,
+            Func<Task<HardwareDiscoveryResult>> current, Action<HardwareDiscoveryResult> apply) =>
+            ApplyBackgroundResultAsync(task, info =>
             {
-                _wmiMotherboardCount = info.Count;
-                motherboardDetails.Text = info.Summary;
+                if (ReferenceEquals(task, current()))
+                    apply(info);
             });
 
-            await Task.WhenAll(
-                applyComponentsTask,
-                applyMemoryTask,
-                applyCpuTask,
-                applyGpuTask,
-                applyRamTask,
-                applyStorageTask,
-                applyMotherboardTask).ConfigureAwait(false);
+        private void ApplyCpuInventory(HardwareDiscoveryResult info)
+        {
+            _wmiCpuDisplayNames = info.DisplayNames;
+            _wmiCpuCount = info.Count;
+            if ((_cpuHardwares == null || _cpuHardwares.Count == 0) && _wmiCpuCount > 0)
+                ApplyWmiCpuFallbackDisplay();
+            else
+                UpdateCpuModelText();
+            UpdateHardwareBrandImages();
+        }
+
+        private void ApplyGpuInventory(HardwareDiscoveryResult info)
+        {
+            _wmiGpuDisplayNames = info.DisplayNames;
+            if ((_gpuHardwares == null || _gpuHardwares.Count == 0) && _wmiGpuDisplayNames.Count > 0)
+                ApplyWmiGpuFallbackDisplay();
+            else
+                UpdateGpuModelText();
+            UpdateHardwareBrandImages();
+        }
+
+        private void ApplyRamInventory(HardwareDiscoveryResult info)
+        {
+            _wmiRamModuleCount = info.Count;
+            ramDetails.Text = info.Summary;
+        }
+
+        private void ApplyStorageInventory(HardwareDiscoveryResult info)
+        {
+            // WMI enumerates physical disks; LHM may expose controller labels.
+            _wmiStorageDisplayNames = info.DisplayNames;
+            UpdateStorageDetailsText();
+        }
+
+        private void ApplyMotherboardInventory(HardwareDiscoveryResult info)
+        {
+            _wmiMotherboardCount = info.Count;
+            motherboardDetails.Text = info.Summary;
         }
 
         private async Task ApplyBackgroundResultAsync(Task task, Action applyResult)
@@ -1303,6 +1405,70 @@ namespace TrayTemps
             lock (_backgroundDiscoveryLock) { return _motherboardInfoTask; }
         }
 
+        private static List<ManagementObject> QueryHardwareInventory(string statement)
+        {
+            if (WmiQueryHelper.TryWmiQuery(statement, out var rows))
+                return rows;
+            WmiQueryHelper.DisposeAll(rows);
+            throw new InvalidOperationException("Windows hardware inventory is unavailable.");
+        }
+
+        private readonly Dictionary<string, Task<HardwareDiscoveryResult>> _hardwareInventoryRefreshes =
+            new Dictionary<string, Task<HardwareDiscoveryResult>>(StringComparer.Ordinal);
+
+        private async Task<string> RefreshHardwareReportAsync(
+            string category, Func<Task<HardwareDiscoveryResult>> refresh,
+            Action<Task<HardwareDiscoveryResult>> setCache, Action<HardwareDiscoveryResult> updateRow,
+            Func<HardwareDiscoveryResult, string> format = null)
+        {
+            if (_isShutdownInitiated || _resourcesDisposed)
+                return null;
+
+            if (!_hardwareInventoryRefreshes.TryGetValue(category, out var task))
+            {
+                task = RefreshAndApplyAsync();
+                _hardwareInventoryRefreshes.Add(category, task);
+            }
+
+            try
+            {
+                var result = await task;
+                return _isShutdownInitiated || _resourcesDisposed ? null :
+                    format != null ? format(result) : result.Details;
+            }
+            finally
+            {
+                if (_hardwareInventoryRefreshes.TryGetValue(category, out var current) && ReferenceEquals(current, task))
+                    _hardwareInventoryRefreshes.Remove(category);
+            }
+
+            async Task<HardwareDiscoveryResult> RefreshAndApplyAsync()
+            {
+                var result = await refresh();
+                // Format before committing a new cached result, so a failed
+                // report leaves both the previous row and report available.
+                _ = result.Details;
+                if (!_isShutdownInitiated && !_resourcesDisposed)
+                {
+                    lock (_backgroundDiscoveryLock)
+                        setCache(Task.FromResult(result));
+                    updateRow(result);
+                }
+                return result;
+            }
+        }
+
+        private bool _gpuDisplayRefreshPending;
+
+        private void RefreshGpuDisplayReports()
+        {
+            _gpuDisplayRefreshPending = false;
+            if (_isShutdownInitiated || _resourcesDisposed)
+                return;
+            foreach (var report in _gpuDisplayReports.ToArray())
+                _ = report.Key.RefreshDetailsAsync(report.Value);
+        }
+
         private void UpdateHardwareBrandImages()
         {
             string cpuText = _selectedCpuHardware != null
@@ -1353,6 +1519,22 @@ namespace TrayTemps
             {
                 UpdateHardwareRecursive(subHardware);
             }
+            RememberHardwareSample(hardware);
+        }
+
+        private void RememberHardwareSample(IHardware hardware)
+        {
+            if (_hardwareSampleTimes.Count >= 64 && !_hardwareSampleTimes.ContainsKey(hardware))
+                _hardwareSampleTimes.Clear();
+            _hardwareSampleTimes[hardware] = Stopwatch.GetTimestamp();
+        }
+
+        private void UpdateHardwareForDialog(IHardware hardware)
+        {
+            long now = Stopwatch.GetTimestamp();
+            if (!_hardwareSampleTimes.TryGetValue(hardware, out long sampled) ||
+                now - sampled >= Stopwatch.Frequency * 3 / 4)
+                UpdateHardwareRecursive(hardware);
         }
 
         private void SetupTimer()
@@ -1363,7 +1545,8 @@ namespace TrayTemps
 
             UpdateTimerInterval();
             _temperatureTimerConfigured = true;
-            _tempTimer.Start();
+            if (!TelemetryPaused)
+                _tempTimer.Start();
         }
 
         private void UpdateTimerInterval()
@@ -1373,7 +1556,7 @@ namespace TrayTemps
 
         private async void TempTimer_Tick(object sender, EventArgs e)
         {
-            if (_isShutdownInitiated || _isRefreshingTemps || _resourcesDisposed)
+            if (_isShutdownInitiated || _isRefreshingTemps || _resourcesDisposed || TelemetryPaused)
                 return;
 
             if (!_temperatureTimerConfigured && _computer == null)
@@ -1396,6 +1579,7 @@ namespace TrayTemps
                     ? GetCompletedMemoryHardware()
                     : null;
 
+                bool cpuRead = false, gpuRead = false;
                 await Task.Run(() =>
                 {
                     lock (_hardwareUpdateLock)
@@ -1403,30 +1587,56 @@ namespace TrayTemps
                         if (_isShutdownInitiated || _resourcesDisposed || _computer == null)
                             return;
 
-                        _selectedCpuHardware?.Update();
-                        RefreshCpuFallbackSensorHardware();
+                        try
+                        {
+                            IHardware cpu = _selectedCpuHardware;
+                            cpu?.Update();
+                            if (cpu != null && cpu.SubHardware.Length == 0)
+                                RememberHardwareSample(cpu);
+                            RefreshCpuFallbackSensorHardware();
+                            cpuRead = true;
+                        }
+                        catch (Exception ex)
+                        {
+                            Debug.WriteLine("CPU sensor update failed: " + ex);
+                        }
 
-                        if (_selectedGpuHardware != null)
-                            UpdateHardwareRecursive(_selectedGpuHardware);
+                        try
+                        {
+                            if (_selectedGpuHardware != null)
+                                UpdateHardwareRecursive(_selectedGpuHardware);
+                            gpuRead = true;
+                        }
+                        catch (Exception ex)
+                        {
+                            Debug.WriteLine("GPU sensor update failed: " + ex);
+                        }
 
-                        osdMemoryHardware?.Update();
+                        if (osdMemoryHardware != null)
+                        {
+                            try
+                            {
+                                osdMemoryHardware.Update();
+                                if (osdMemoryHardware.SubHardware.Length == 0)
+                                    RememberHardwareSample(osdMemoryHardware);
+                            }
+                            catch (Exception ex)
+                            {
+                                Debug.WriteLine("Memory sensor update failed: " + ex);
+                            }
+                        }
                     }
                 });
 
-                if (_isShutdownInitiated || _resourcesDisposed || IsDisposed || !IsHandleCreated)
+                if (_isShutdownInitiated || _resourcesDisposed || IsDisposed || !IsHandleCreated || TelemetryPaused)
                     return;
 
                 // Sensor selection reads ComboBox.SelectedItem and must run on
                 // the UI thread after the worker finishes updating the hardware.
                 RefreshUnavailableTemperatureSensors();
 
-                float? cpuTemp = TemperatureFormatHelper.IsValidTemp(_cpuTempSensor?.Value)
-                    ? _cpuTempSensor.Value
-                    : null;
-
-                float? gpuTemp = TemperatureFormatHelper.IsValidTemp(_gpuTempSensor?.Value)
-                    ? _gpuTempSensor.Value
-                    : null;
+                float? cpuTemp = cpuRead ? GetCurrentKnownTemperature(_cpuTempSensor) : null;
+                float? gpuTemp = gpuRead ? GetCurrentKnownTemperature(_gpuTempSensor) : null;
 
                 RecordHardwareHistory(cpuTemp, gpuTemp);
                 UpdateTemperatures(cpuTemp, gpuTemp);
@@ -1444,7 +1654,8 @@ namespace TrayTemps
             {
                 _isRefreshingTemps = false;
 
-                if (_temperatureTimerConfigured && !_isShutdownInitiated && !_resourcesDisposed && IsHandleCreated && !IsDisposed)
+                if (_temperatureTimerConfigured && !_isShutdownInitiated && !_resourcesDisposed &&
+                    !TelemetryPaused && IsHandleCreated && !IsDisposed)
                 {
                     try
                     {
@@ -1787,8 +1998,8 @@ namespace TrayTemps
             string cpuHover = cpuTemp.HasValue ? $"{TemperatureFormatHelper.GetDisplayTemp(cpuTemp.Value, useFahrenheit):F0}{unit}" : "N/A";
             string gpuHover = gpuTemp.HasValue ? $"{TemperatureFormatHelper.GetDisplayTemp(gpuTemp.Value, useFahrenheit):F0}{unit}" : "N/A";
 
-            _cpuBrush.Color = GetTemperatureDisplayColor(cpuTemp, cpuColorValue.BackColor);
-            _gpuBrush.Color = GetTemperatureDisplayColor(gpuTemp, gpuColorValue.BackColor);
+            UpdateTrayBrushColor(_cpuBrush, GetTemperatureDisplayColor(cpuTemp, cpuColorValue.BackColor));
+            UpdateTrayBrushColor(_gpuBrush, GetTemperatureDisplayColor(gpuTemp, gpuColorValue.BackColor));
 
             // ---------------------------------
 
@@ -1829,6 +2040,12 @@ namespace TrayTemps
             {
                 SetNotifyIconTextIfChanged(NotifyIcon, AppName);
             }
+        }
+
+        private static void UpdateTrayBrushColor(SolidBrush brush, Color color)
+        {
+            if (brush != null && brush.Color.ToArgb() != color.ToArgb())
+                brush.Color = color;
         }
 
         private void UpdateCombinedTrayIcon(NotifyIcon icon, string cpuText, string gpuText)
@@ -1891,7 +2108,10 @@ namespace TrayTemps
             if (!cpuChanged && !gpuChanged)
                 return;
 
-            bool refreshTogether = cpuEnabled && gpuEnabled;
+            // Both icons depend on the shared geometry, but a color-only change
+            // must not rebuild the other icon when the geometry is unchanged.
+            bool refreshTogether = cpuEnabled && gpuEnabled &&
+                (_lastSharedTrayLayoutCpuText != cpuText || _lastSharedTrayLayoutGpuText != gpuText);
             Icon newCpuIcon = null;
             Icon newGpuIcon = null;
 
@@ -1912,26 +2132,32 @@ namespace TrayTemps
                         _gpuBrush,
                         sharedLayout,
                         showDeviceIdentityMarkers ? gpuColorValue.BackColor : (Color?)null);
+                if (newCpuIcon != null)
+                {
+                    Icon icon = newCpuIcon;
+                    newCpuIcon = null;
+                    ReplaceTrayIconImage(cpuTrayIcon, icon);
+                    _lastCpuTempText = cpuCacheKey;
+                }
+
+                if (newGpuIcon != null)
+                {
+                    Icon icon = newGpuIcon;
+                    newGpuIcon = null;
+                    ReplaceTrayIconImage(gpuTrayIcon, icon);
+                    _lastGpuTempText = gpuCacheKey;
+                }
+                _lastSharedTrayLayoutCpuText = cpuEnabled ? cpuText : null;
+                _lastSharedTrayLayoutGpuText = gpuEnabled ? gpuText : null;
             }
-            catch
+            finally
             {
                 newCpuIcon?.Dispose();
                 newGpuIcon?.Dispose();
-                throw;
-            }
-
-            if (newCpuIcon != null)
-            {
-                ReplaceTrayIconImage(cpuTrayIcon, newCpuIcon);
-                _lastCpuTempText = cpuCacheKey;
-            }
-
-            if (newGpuIcon != null)
-            {
-                ReplaceTrayIconImage(gpuTrayIcon, newGpuIcon);
-                _lastGpuTempText = gpuCacheKey;
             }
         }
+
+        private string _lastSharedTrayLayoutCpuText, _lastSharedTrayLayoutGpuText;
 
         private TrayPathTextLayout CreateSingleTrayTextLayout(
             bool cpuEnabled,
@@ -2478,18 +2704,17 @@ namespace TrayTemps
         private GraphicsPath CreateTrayTextPath(string text, Font font)
         {
             var path = new GraphicsPath();
-            using (StringFormat format = StringFormat.GenericTypographic)
+            try
             {
-                path.AddString(
-                    text,
-                    font.FontFamily,
-                    (int)font.Style,
-                    font.Size,
-                    new Point(0, 0),
-                    format);
+                using (StringFormat format = StringFormat.GenericTypographic)
+                    path.AddString(text, font.FontFamily, (int)font.Style, font.Size, Point.Empty, format);
+                return path;
             }
-
-            return path;
+            catch
+            {
+                path.Dispose();
+                throw;
+            }
         }
 
         private static void ClampTextTransformInsideTarget(RectangleF textBounds, float scale, RectangleF target, float padding, ref float x, ref float y)
@@ -2939,6 +3164,7 @@ namespace TrayTemps
 
         private void UnregisterHardwareDialog(HardwareDetailsDialog dialog)
         {
+            _gpuDisplayReports.Remove(dialog);
             HardwareDialogStateHelper.UnregisterHardwareDialog(
                 dialog,
                 _openHardwareDialogs,
@@ -4148,7 +4374,10 @@ namespace TrayTemps
                     if (dialog.ShowDialog(this) == DialogResult.OK && dialog.SelectedConfiguration != null)
                     {
                         bool enabled = osdEnable.Checked;
-                        _osdConfiguration = NormalizeOsdConfiguration(dialog.SelectedConfiguration);
+                        var configuration = NormalizeOsdConfiguration(dialog.SelectedConfiguration);
+                        if (!string.Equals(_osdConfiguration.ExcludedProcesses, configuration.ExcludedProcesses, StringComparison.Ordinal))
+                            _osdGameInspectionExclusions = null;
+                        _osdConfiguration = configuration;
                         _osdConfiguration.Enabled = enabled;
                         if (!ApplyOsdHotkeyRegistration(showError: true))
                             _osdConfiguration.HotkeyEnabled = false;
@@ -4286,6 +4515,9 @@ namespace TrayTemps
                 return;
             }
 
+            if (TelemetryPaused)
+                return;
+
             OsdConfiguration displayConfiguration = _osdPreviewConfiguration ?? _osdConfiguration;
             bool restrictToGames = displayConfiguration.ShowOnlyInGames && _osdSettingsDialog == null;
             if (_osdGameTimer.Enabled != restrictToGames)
@@ -4334,7 +4566,7 @@ namespace TrayTemps
 
         private void OsdGameTimer_Tick(object sender, EventArgs e)
         {
-            if (_isShutdownInitiated || _resourcesDisposed || !osdEnable.Checked ||
+            if (_isShutdownInitiated || _resourcesDisposed || TelemetryPaused || !osdEnable.Checked ||
                 !EffectiveOsd.ShowOnlyInGames || _osdSettingsDialog != null)
                 return;
 
@@ -4346,23 +4578,27 @@ namespace TrayTemps
         private bool IsForegroundOsdGame()
         {
             int pid = FpsLimiterGameDetection.GetForegroundCandidate();
-            if (pid != _osdGameProcessId)
+            string exclusions = _osdConfiguration.ExcludedProcesses;
+            bool matchesInspection = pid == _osdGameProcessId &&
+                string.Equals(exclusions, _osdGameInspectionExclusions, StringComparison.Ordinal);
+            if (!matchesInspection)
                 _osdGameDetected = false;
             if (pid == 0)
                 return false;
 
             long now = Stopwatch.GetTimestamp();
-            if (_osdGameProcessId == pid && _osdGameInspection?.Status == TaskStatus.RanToCompletion)
+            if (matchesInspection && _osdGameInspection?.Status == TaskStatus.RanToCompletion)
                 _osdGameDetected = _osdGameInspection.Result;
 
             if (_osdGameInspection == null || (_osdGameInspection.IsCompleted &&
-                (_osdGameProcessId != pid || now - _osdGameInspectionAt >= 5 * Stopwatch.Frequency)))
+                (!matchesInspection || now - _osdGameInspectionAt >= 5 * Stopwatch.Frequency)))
             {
                 // Keep one read-only inspection in flight. A game can load its
                 // engine after the first sample, so recheck a stable foreground PID.
                 _osdGameProcessId = pid;
+                _osdGameInspectionExclusions = exclusions;
                 _osdGameInspectionAt = now;
-                _osdGameInspection = Task.Run(() => FpsLimiterGameDetection.IsGameProcess(pid));
+                _osdGameInspection = Task.Run(() => FpsLimiterGameDetection.IsGameProcess(pid, exclusions));
             }
 
             return _osdGameProcessId == pid && _osdGameDetected;
@@ -4636,7 +4872,13 @@ namespace TrayTemps
                 return;
             }
 
-            if (_fpsMonitor == null && _fpsMonitoringStartFailures >= MaximumFpsStartFailures)
+            if (_fpsMonitor?.ConsumerExited == true)
+            {
+                StopFpsMonitoring();
+                _nextFpsMonitoringStartAttemptUtc = DateTime.UtcNow + FpsStartRetryDelay;
+            }
+
+            if (_fpsMonitor == null && (_fpsTraceAccessDenied || _fpsMonitoringStartFailures >= MaximumFpsStartFailures))
             {
                 _fpsTimer.Stop();
                 return;
@@ -4657,21 +4899,32 @@ namespace TrayTemps
                     return;
 
                 var monitor = new ForegroundFpsMonitor();
-                monitor.SetFrameStatisticsEnabled(collectOnePercentLow, collectTiming);
                 if (!monitor.Start())
                 {
+                    string failure = monitor.StartupFailure;
+                    _fpsTraceAccessDenied = monitor.StartupAccessDenied;
                     monitor.Dispose();
+
+                    if (_fpsTraceAccessDenied)
+                    {
+                        _fpsTimer.Stop();
+                        Trace.WriteLine("FPS telemetry unavailable: " + failure +
+                            " Windows requires an elevated process or a user authorized to control ETW sessions.");
+                        return;
+                    }
+
                     _fpsMonitoringStartFailures++;
                     _nextFpsMonitoringStartAttemptUtc = DateTime.UtcNow + FpsStartRetryDelay;
                     if (_fpsMonitoringStartFailures >= MaximumFpsStartFailures)
                         _fpsTimer.Stop();
-                    Debug.WriteLine(_fpsMonitoringStartFailures < MaximumFpsStartFailures
-                        ? "FPS monitoring start failed; retry will be allowed after " +
+                    Trace.WriteLine(_fpsMonitoringStartFailures < MaximumFpsStartFailures
+                        ? "FPS monitoring start failed (" + failure + "); retry will be allowed after " +
                           FpsStartRetryDelay.TotalSeconds + " seconds."
-                        : "FPS monitoring start failed; retry limit reached for this OSD session.");
+                        : "FPS monitoring start failed (" + failure + "); retry limit reached for this OSD session.");
                     return;
                 }
 
+                monitor.SetFrameStatisticsEnabled(collectOnePercentLow, collectTiming);
                 _fpsMonitor = monitor;
                 _fpsMonitoringStartFailures = 0;
                 _nextFpsMonitoringStartAttemptUtc = DateTime.MinValue;
@@ -4689,6 +4942,9 @@ namespace TrayTemps
                 StopFpsMonitoring();
                 return;
             }
+
+            if (TelemetryPaused)
+                return;
 
             OsdConfiguration displayConfiguration = _osdPreviewConfiguration ?? _osdConfiguration;
             SynchronizeFrameCapture();
@@ -5555,12 +5811,15 @@ namespace TrayTemps
 
         public async void CpuModel_Click(object sender, EventArgs e)
         {
+            IHardware selectedHardware = _selectedCpuHardware;
+            string FormatReport(HardwareDiscoveryResult info) => HardwareCpuInfoQueryHelper.FormatCpuDetails(
+                info.Details, selectedHardware != null, selectedHardware?.Name, selectedHardware?.Identifier.ToString());
             int cpuCount = ComponentDisplayNameHelper.MergeComponentDisplayNames(
                 _wmiCpuDisplayNames,
                 ComponentDisplayNameHelper.GetLhmDisplayNames(_cpuHardwares),
                 isCpu: true).Count;
             string dialogTitle = HardwareDialogTextHelper.GetCategoryDialogTitle(
-                HardwareDialogTextHelper.GetComponentDisplayName(_selectedCpuHardware, cpuModel.Text, "CPU"),
+                HardwareDialogTextHelper.GetComponentDisplayName(selectedHardware, cpuModel.Text, "CPU"),
                 "Processors",
                 cpuCount);
 
@@ -5570,56 +5829,57 @@ namespace TrayTemps
                 dialogTitle,
                 "CPU",
                 BuildInitialHardwareDialogText("CPU", cpuModel.Text),
-                async () =>
-                {
-                    HardwareDiscoveryResult info = await GetCpuInfoTask().ConfigureAwait(false);
-                    IHardware selectedHardware = _selectedCpuHardware;
-                    return HardwareCpuInfoQueryHelper.FormatCpuDetails(
-                        info.Details,
-                        selectedHardware != null,
-                        selectedHardware?.Name,
-                        selectedHardware?.Identifier.ToString());
-                },
+                async () => FormatReport(await GetCpuInfoTask().ConfigureAwait(false)),
                 _hardwareUpdateLock,
-                UpdateHardwareRecursive,
+                UpdateHardwareForDialog,
                 RegisterHardwareDialog,
                 UnregisterHardwareDialog,
                 () => _isShutdownInitiated,
                 IsLightModeEnabled,
-                _selectedCpuHardware);
+                selectedHardware,
+                refreshDetails: () => RefreshHardwareReportAsync("CPU",
+                    () => StartHardwareInfoTask("CPU", () => HardwareCpuInfoQueryHelper.GetCpuInfo(QueryHardwareInventory), reportErrors: true),
+                    task => _cpuInfoTask = task, ApplyCpuInventory, FormatReport));
         }
 
         public async void GpuModel_Click(object sender, EventArgs e)
         {
+            IHardware selectedHardware = _selectedGpuHardware;
+            string FormatReport(HardwareDiscoveryResult info) => HardwareGpuInfoQueryHelper.FormatGpuDetails(
+                info.Details, selectedHardware?.Name, selectedHardware?.Identifier.ToString());
+            async Task<string> ReadReport()
+            {
+                var task = GetGpuInfoTask();
+                var info = await task;
+                var latest = GetGpuInfoTask();
+                return FormatReport(ReferenceEquals(task, latest) ? info : await latest);
+            }
             int gpuCount = ComponentDisplayNameHelper.MergeComponentDisplayNames(
                 _wmiGpuDisplayNames,
                 ComponentDisplayNameHelper.GetLhmDisplayNames(_gpuHardwares),
                 isCpu: false).Count;
-            string specificName = _selectedGpuHardware?.Name ?? _wmiGpuDisplayNames.FirstOrDefault() ?? gpuModel.Text;
+            string specificName = selectedHardware?.Name ?? _wmiGpuDisplayNames.FirstOrDefault() ?? gpuModel.Text;
             string dialogTitle = HardwareDialogTextHelper.GetCategoryDialogTitle(specificName, "Graphics Adapters", gpuCount);
 
-            await HardwareDialogCoordinator.ShowHardwareDialogFromClickAsync(
+            HardwareDetailsDialog dialog = await HardwareDialogCoordinator.ShowHardwareDialogFromClickAsync(
                 this,
                 "GpuModel_Click",
                 dialogTitle,
                 "GPU",
                 BuildInitialHardwareDialogText("GPU", gpuModel.Text),
-                async () =>
-                {
-                    HardwareDiscoveryResult info = await GetGpuInfoTask().ConfigureAwait(false);
-                    IHardware selectedHardware = _selectedGpuHardware;
-                    return HardwareGpuInfoQueryHelper.FormatGpuDetails(
-                        info.Details,
-                        selectedHardware?.Name,
-                        selectedHardware?.Identifier.ToString());
-                },
+                ReadReport,
                 _hardwareUpdateLock,
-                UpdateHardwareRecursive,
+                UpdateHardwareForDialog,
                 RegisterHardwareDialog,
                 UnregisterHardwareDialog,
                 () => _isShutdownInitiated,
                 IsLightModeEnabled,
-                _selectedGpuHardware);
+                selectedHardware,
+                refreshDetails: () => RefreshHardwareReportAsync("GPU",
+                    () => StartHardwareInfoTask("GPU", () => HardwareGpuInfoQueryHelper.GetGpuInfo(QueryHardwareInventory), reportErrors: true),
+                    task => _gpuInfoTask = task, ApplyGpuInventory, FormatReport));
+            if (dialog != null && !dialog.IsDisposed)
+                _gpuDisplayReports[dialog] = ReadReport;
         }
 
         public async void RamDetails_Click(object sender, EventArgs e)
@@ -5637,12 +5897,15 @@ namespace TrayTemps
                 BuildInitialHardwareDialogText("RAM", ramDetails.Text),
                 async () => (await GetRamInfoTask().ConfigureAwait(false)).Details,
                 _hardwareUpdateLock,
-                UpdateHardwareRecursive,
+                UpdateHardwareForDialog,
                 RegisterHardwareDialog,
                 UnregisterHardwareDialog,
                 () => _isShutdownInitiated,
                 IsLightModeEnabled,
-                liveMemoryHardware);
+                liveMemoryHardware,
+                refreshDetails: () => RefreshHardwareReportAsync("RAM",
+                    () => StartHardwareInfoTask("RAM", () => HardwareInfoQueryHelper.GetRamInfo(QueryHardwareInventory), reportErrors: true),
+                    task => _ramInfoTask = task, ApplyRamInventory));
 
             if (dialog != null && liveMemoryHardware == null)
             {
@@ -5654,7 +5917,7 @@ namespace TrayTemps
                         null,
                         memoryHardware,
                         _hardwareUpdateLock,
-                        UpdateHardwareRecursive,
+                        UpdateHardwareForDialog,
                         () => _isShutdownInitiated));
                 }
             }
@@ -5674,12 +5937,15 @@ namespace TrayTemps
                 BuildInitialHardwareDialogText("Storage", storageDetails.Text),
                 async () => (await GetStorageInfoTask().ConfigureAwait(false)).Details,
                 _hardwareUpdateLock,
-                UpdateHardwareRecursive,
+                UpdateHardwareForDialog,
                 RegisterHardwareDialog,
                 UnregisterHardwareDialog,
                 () => _isShutdownInitiated,
                 IsLightModeEnabled,
-                liveTextFactory: BuildAllStorageSensorsTextAsync);
+                liveTextFactory: BuildAllStorageSensorsTextAsync,
+                refreshDetails: () => RefreshHardwareReportAsync("Storage",
+                    () => LoadStorageInfoAsync(_componentSensorDiscoveryTask, reportErrors: true),
+                    task => _storageInfoTask = task, ApplyStorageInventory));
         }
 
         public async void MotherboardDetails_Click(object sender, EventArgs e)
@@ -5698,12 +5964,15 @@ namespace TrayTemps
                 BuildInitialHardwareDialogText("Motherboard", motherboardDetails.Text),
                 async () => (await GetMotherboardInfoTask().ConfigureAwait(false)).Details,
                 _hardwareUpdateLock,
-                UpdateHardwareRecursive,
+                UpdateHardwareForDialog,
                 RegisterHardwareDialog,
                 UnregisterHardwareDialog,
                 () => _isShutdownInitiated,
                 IsLightModeEnabled,
-                motherboardHardware);
+                motherboardHardware,
+                refreshDetails: () => RefreshHardwareReportAsync("Motherboard",
+                    () => StartHardwareInfoTask("motherboard/BIOS", () => HardwareInfoQueryHelper.GetMotherboardInfo(QueryHardwareInventory), reportErrors: true),
+                    task => _motherboardInfoTask = task, ApplyMotherboardInventory));
 
             if (dialog != null && motherboardHardware == null)
             {
@@ -5723,7 +5992,7 @@ namespace TrayTemps
                         null,
                         motherboardHardware,
                         _hardwareUpdateLock,
-                        UpdateHardwareRecursive,
+                        UpdateHardwareForDialog,
                         () => _isShutdownInitiated));
                 }
             }
@@ -5860,7 +6129,7 @@ namespace TrayTemps
 
                     return HardwareLiveSensorsTextHelper.BuildAllStorageSensorsText(
                         _storageHardwares,
-                        UpdateHardwareRecursive,
+                        UpdateHardwareForDialog,
                         fallbackDevices);
                 }
             }).ConfigureAwait(false);
@@ -5884,6 +6153,8 @@ namespace TrayTemps
         {
             _lastCpuTempText = null;
             _lastGpuTempText = null;
+            _lastSharedTrayLayoutCpuText = null;
+            _lastSharedTrayLayoutGpuText = null;
         }
 
         private void CreateShortcutOnDesktop(string targetPath)
@@ -6137,6 +6408,11 @@ namespace TrayTemps
 
             _isShutdownInitiated = true;
             _resourcesDisposed = true;
+            if (_sessionEventsSubscribed)
+            {
+                SystemEvents.SessionSwitch -= SystemEvents_SessionSwitch;
+                _sessionEventsSubscribed = false;
+            }
             _historyDialog?.Close();
             _history.Clear();
             ShutdownFpsLimiter();
@@ -6199,6 +6475,7 @@ namespace TrayTemps
                     _cpuHardwares = new List<IHardware>();
                     _gpuHardwares = new List<IHardware>();
                     _storageHardwares = new List<IHardware>();
+                    _hardwareSampleTimes.Clear();
                 }
 
                 if (computerToClose == null)
@@ -6229,21 +6506,12 @@ namespace TrayTemps
 
         private void DisposeTrayIconsForShutdown()
         {
-            try
-            {
-                DisposeTrayIcon(cpuTrayIcon);
-                cpuTrayIcon = null;
-
-                DisposeTrayIcon(gpuTrayIcon);
-                gpuTrayIcon = null;
-
-                DisposeTrayIcon(NotifyIcon);
-                NotifyIcon = null;
-            }
-            catch (Exception ex)
-            {
-                Debug.WriteLine("ExecuteShutdownSequence: error disposing tray icons: " + ex);
-            }
+            DisposeTrayIcon(cpuTrayIcon);
+            cpuTrayIcon = null;
+            DisposeTrayIcon(gpuTrayIcon);
+            gpuTrayIcon = null;
+            DisposeTrayIcon(NotifyIcon);
+            NotifyIcon = null;
         }
 
         private void DisposeUiResourcesForShutdown()
@@ -6293,19 +6561,21 @@ namespace TrayTemps
             if (trayIcon == null)
                 return;
 
+            Icon icon = trayIcon.Icon;
             try
             {
                 trayIcon.Visible = false;
-
-                Icon icon = trayIcon.Icon;
                 trayIcon.Icon = null;
-                icon?.Dispose();
-
-                trayIcon.Dispose();
             }
             catch (Exception ex)
             {
                 Debug.WriteLine("DisposeTrayIcon failed: " + ex);
+            }
+            finally
+            {
+                try { trayIcon.Dispose(); }
+                catch (Exception ex) { Debug.WriteLine("Releasing NotifyIcon failed: " + ex); }
+                icon?.Dispose();
             }
         }
 

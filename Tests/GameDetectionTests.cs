@@ -33,11 +33,24 @@ internal static class GameDetectionTests
             "renderer readiness requires a supported runtime beyond adapter enumeration");
         var oldOsd = System.Text.Json.JsonSerializer.Deserialize<OsdConfiguration>("{}");
         Check(!oldOsd.ShowOnlyInGames, "existing OSD settings default to unrestricted visibility");
+        Check(oldOsd.ExcludedProcesses == "" &&
+            System.Text.Json.JsonSerializer.Deserialize<OsdConfiguration>("{\"ExcludedProcesses\":null}").ExcludedProcesses == "",
+            "missing and null OSD exclusions default to empty");
+        const string exclusions = " Example1.EXE ,EXAMPLE2;example3\r\n example4\nexample5 ";
+        Check(Enumerable.Range(1, 5).All(i => FpsLimiterGameDetection.MatchesExcludedProcess("example" + i, exclusions)),
+            "process exclusions accept exact names, optional .exe and each separator");
+        Check(!FpsLimiterGameDetection.MatchesExcludedProcess("example", exclusions) &&
+            !FpsLimiterGameDetection.MatchesExcludedProcess("likeexample1", exclusions) &&
+            !FpsLimiterGameDetection.MatchesExcludedProcess("example1", "C:\\Games\\example1.exe;example*") &&
+            !FpsLimiterGameDetection.MatchesExcludedProcess("example1", null),
+            "process exclusions do not match substrings, paths, wildcards or an empty list");
         oldOsd.ShowOnlyInGames = true;
-        var savedOsd = System.Text.Json.JsonSerializer.Deserialize<OsdConfiguration>(
-            System.Text.Json.JsonSerializer.Serialize(oldOsd.Clone()));
+        oldOsd.ExcludedProcesses = exclusions;
+        var savedOsd = System.Text.Json.JsonSerializer.Deserialize<AppSettings>(
+            System.Text.Json.JsonSerializer.Serialize(new AppSettings { Osd = oldOsd.Clone() })).Osd;
         Check(savedOsd.ShowOnlyInGames, "game-only OSD survives cloning and JSON round trip");
-        Check(!FpsLimiterGameDetection.IsGameProcess(int.MaxValue), "OSD detection rejects a missing process safely");
+        Check(savedOsd.ExcludedProcesses == exclusions, "OSD exclusions survive cloning and the app settings round trip");
+        Check(!FpsLimiterGameDetection.IsGameProcess(int.MaxValue, exclusions), "OSD detection rejects a missing process safely");
         Check(FpsLimiterGameDetection.IsInspectionDenied(new System.ComponentModel.Win32Exception(5)) &&
             FpsLimiterGameDetection.IsInspectionDenied(new UnauthorizedAccessException()) &&
             !FpsLimiterGameDetection.IsInspectionDenied(new System.ComponentModel.Win32Exception(299)) &&
@@ -50,8 +63,25 @@ internal static class GameDetectionTests
             Check(tab.Text == "General" && tab.Contains(checkBox.Parent) && !checkBox.Checked,
                 "Designer places the opt-in checkbox on the General page");
             var hotkey = (Panel)typeof(OsdSettingsDialog).GetField("hotkeyCard", Private).GetValue(dialog);
-            Check(hotkey.Parent == checkBox.Parent && ((TableLayoutPanel)hotkey.Parent).GetRow(hotkey) >
-                ((TableLayoutPanel)checkBox.Parent).GetRow(checkBox), "Global hotkey follows the presets and game setting");
+            var input = (TextBox)typeof(OsdSettingsDialog).GetField("excludedProcesses", Private).GetValue(dialog);
+            var separator = (Panel)typeof(OsdSettingsDialog).GetField("hotkeySeparator", Private).GetValue(dialog);
+            var layout = (TableLayoutPanel)checkBox.Parent;
+            Check(input.Parent == layout && input.Multiline && input.Text == "" &&
+                layout.GetRow(checkBox) < layout.GetRow(input) && layout.GetRow(input) < layout.GetRow(separator) &&
+                input.TabIndex > checkBox.TabIndex && input.TabIndex < hotkey.TabIndex,
+                "General page places the multiline field between auto-detection and the hotkey separator");
+        }
+        using (var host = new MainForm())
+        using (var dialog = new OsdSettingsDialog(host, savedOsd))
+        {
+            var input = (TextBox)typeof(OsdSettingsDialog).GetField("excludedProcesses", Private).GetValue(dialog);
+            Check(input.Text == exclusions, "General displays the saved OSD list");
+            input.Text = "edited.exe\r\nother";
+            typeof(OsdSettingsDialog).GetMethod("ApplyPreset", Private).Invoke(dialog,
+                new object[] { new OsdConfiguration { ExcludedProcesses = "preset.exe" } });
+            var draft = (OsdConfiguration)typeof(OsdSettingsDialog).GetMethod("CreateConfigurationFromControls", Private).Invoke(dialog, null);
+            Check(draft.ShowOnlyInGames && draft.ExcludedProcesses == "edited.exe\r\nother" &&
+                savedOsd.ExcludedProcesses == exclusions, "preset loading keeps the edited visibility settings in the dialog draft");
         }
         const string installedGame = @"C:\Steam\steamapps\common\Example\Example.exe";
         Check(!FpsLimiterGameDetection.Evaluate(installedGame, true, null, allowGraphicsOnly: true).Eligible,
@@ -85,7 +115,8 @@ internal static class GameDetectionTests
         using (var service = new FpsLimiterService(new FpsLimiterConfiguration { ExcludedProcesses = "OnimushaWotS.exe" }))
         {
             var excluded = typeof(FpsLimiterService).GetMethod("IsExcluded", Private);
-            Check((bool)excluded.Invoke(service, new object[] { "OnimushaWotS" }) && (bool)excluded.Invoke(service, new object[] { "chrome" }),
+            Check((bool)excluded.Invoke(service, new object[] { "OnimushaWotS" }) && (bool)excluded.Invoke(service, new object[] { "chrome" }) &&
+                !(bool)excluded.Invoke(service, new object[] { "SearchHost" }),
                 "user exclusions and built-in desktop exclusions remain authoritative");
         }
         await Preflight();

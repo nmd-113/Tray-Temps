@@ -10,21 +10,8 @@ namespace TrayTemps
 {
     internal static class StorageReportHelper
     {
-        internal static void AppendStorageStaticDiskFields(StringBuilder sb, ManagementObject disk, List<ManagementObject> physicalDisks)
+        private static string GetStorageInterfaceText(ManagementObject disk, ManagementObject physicalDisk)
         {
-            sb.AppendLine(HardwareReportFormatHelper.Label("Model", disk["Model"]));
-            sb.AppendLine(HardwareReportFormatHelper.Label("Interface", GetStorageInterfaceText(disk, physicalDisks)));
-            sb.AppendLine(HardwareReportFormatHelper.Label("Media Type", disk["MediaType"]));
-            sb.AppendLine(HardwareReportFormatHelper.Label("Size", HardwareReportFormatHelper.SizeHuman(disk["Size"])));
-            sb.AppendLine(HardwareReportFormatHelper.Label("Serial", GetDisplaySerial(disk["SerialNumber"])));
-            sb.AppendLine(HardwareReportFormatHelper.Label("Firmware", disk["FirmwareRevision"]));
-            sb.AppendLine(HardwareReportFormatHelper.Label("Partitions", disk["Partitions"]));
-            sb.AppendLine(HardwareReportFormatHelper.Label("PNP ID", disk["PNPDeviceID"]));
-        }
-
-        private static string GetStorageInterfaceText(ManagementObject disk, List<ManagementObject> physicalDisks)
-        {
-            ManagementObject physicalDisk = FindPhysicalDisk(disk, physicalDisks);
             uint busType = physicalDisk == null
                 ? 0
                 : HardwareReportFormatHelper.ToUInt(physicalDisk["BusType"]);
@@ -42,7 +29,7 @@ namespace TrayTemps
 
             if ((physicalDisk == null || busType <= 1) &&
                 interfaceType.Equals("SCSI", StringComparison.OrdinalIgnoreCase) &&
-                pnpDeviceId.StartsWith(@"SCSI\DISK&VEN_NVME", StringComparison.OrdinalIgnoreCase))
+                IsNvmePnpId(pnpDeviceId))
             {
                 return "NVMe";
             }
@@ -50,24 +37,22 @@ namespace TrayTemps
             return interfaceType;
         }
 
-        private static ManagementObject FindPhysicalDisk(ManagementObject disk, List<ManagementObject> physicalDisks)
+        private static ManagementObject FindPhysicalDisk(ManagementObject disk, List<ManagementObject> disks,
+            List<ManagementObject> physicalDisks)
         {
             if (disk == null || physicalDisks == null || physicalDisks.Count == 0)
                 return null;
 
-            string serial = NormalizeMatchValue(disk["SerialNumber"]);
-            string index = NormalizeMatchValue(disk["Index"]);
+            string serial = (disk["SerialNumber"] as string)?.Trim();
+            if (!IsPlausibleSerial(NormalizeMatchValue(serial)) ||
+                HardwareReportFormatHelper.NormalizeUnknownValue(serial) == "Unknown" ||
+                disks.Count(other => SerialMatches(other)) != 1)
+                return null;
 
-            ManagementObject match = FindUniqueMatch(physicalDisks, physicalDisk =>
-                !string.IsNullOrEmpty(serial) &&
-                string.Equals(serial, NormalizeMatchValue(physicalDisk["SerialNumber"]), StringComparison.OrdinalIgnoreCase));
+            return FindUniqueMatch(physicalDisks, SerialMatches);
 
-            if (match != null)
-                return match;
-
-            return FindUniqueMatch(physicalDisks, physicalDisk =>
-                !string.IsNullOrEmpty(index) &&
-                string.Equals(index, NormalizeMatchValue(physicalDisk["DeviceId"]), StringComparison.OrdinalIgnoreCase));
+            bool SerialMatches(ManagementObject row) =>
+                string.Equals(serial, (row["SerialNumber"] as string)?.Trim(), StringComparison.OrdinalIgnoreCase);
         }
 
         private static ManagementObject FindUniqueMatch(IEnumerable<ManagementObject> objects, Func<ManagementObject, bool> predicate)
@@ -112,69 +97,58 @@ namespace TrayTemps
             }
         }
 
-        internal static IHardware FindStorageHardwareForDisk(ManagementObject disk, List<IHardware> storageHardwares)
+        private static IHardware FindStorageHardwareForDisk(
+            ManagementObject disk, List<IHardware> storageHardwares, List<ManagementObject> allDisks)
         {
             if (disk == null || storageHardwares == null || storageHardwares.Count == 0)
                 return null;
 
-            string diskPnpId = NormalizeMatchValue(disk["PNPDeviceID"]);
-            string diskModel = NormalizeMatchValue(disk["Model"]);
-            string diskSerial = NormalizeMatchValue(disk["SerialNumber"]);
+            string diskPnpId = (disk["PNPDeviceID"] as string)?.Trim();
+            string diskSerial = (disk["SerialNumber"] as string)?.Trim();
 
             // LHM's /ahci/N and /usb/N identifiers are provider-local paths, not
             // Windows PNP IDs or disk indexes. Exact values are the only valid
             // identity match; substring matches can attach one disk's SMART data to
             // another disk, especially through UASP bridges.
-            IHardware pnpMatch = FindUniqueStorageHardware(storageHardwares, drive =>
-                !string.IsNullOrEmpty(diskPnpId) &&
-                string.Equals(diskPnpId, NormalizeMatchValue(drive.Identifier), StringComparison.OrdinalIgnoreCase));
+            if (!string.IsNullOrEmpty(diskPnpId) && allDisks.Count(other =>
+                string.Equals(diskPnpId, (other["PNPDeviceID"] as string)?.Trim(), StringComparison.OrdinalIgnoreCase)) == 1)
+            {
+                IHardware pnpMatch = FindUniqueStorageHardware(storageHardwares, drive =>
+                    string.Equals(diskPnpId, drive.Identifier?.ToString(), StringComparison.OrdinalIgnoreCase));
+                if (pnpMatch != null)
+                    return pnpMatch;
+            }
 
-            if (pnpMatch != null)
-                return pnpMatch;
-
-            if (IsPlausibleSerial(diskSerial))
+            if (IsPlausibleSerial(NormalizeMatchValue(diskSerial)) &&
+                HardwareReportFormatHelper.NormalizeUnknownValue(diskSerial) != "Unknown" &&
+                allDisks.Count(other =>
+                    string.Equals(diskSerial, (other["SerialNumber"] as string)?.Trim(), StringComparison.OrdinalIgnoreCase)) == 1)
             {
                 IHardware serialMatch = FindUniqueStorageHardware(storageHardwares, drive =>
                     IsTransportCompatible(disk, drive) &&
-                    (string.Equals(diskSerial, NormalizeMatchValue(drive.Identifier), StringComparison.OrdinalIgnoreCase) ||
-                     string.Equals(diskSerial, NormalizeMatchValue(drive.Name), StringComparison.OrdinalIgnoreCase)));
+                    (string.Equals(diskSerial, drive.Identifier?.ToString(), StringComparison.OrdinalIgnoreCase) ||
+                     string.Equals(diskSerial, drive.Name?.Trim(), StringComparison.OrdinalIgnoreCase)));
 
                 if (serialMatch != null)
                     return serialMatch;
             }
 
-            if (!string.IsNullOrEmpty(diskModel))
-            {
-                IHardware modelMatch = FindUniqueStorageHardware(storageHardwares, drive =>
-                    IsTransportCompatible(disk, drive) &&
-                    string.Equals(diskModel, NormalizeMatchValue(drive.Name), StringComparison.OrdinalIgnoreCase));
+            string model = HardwareReportFormatHelper.SanitizeSingleLineText(disk["Model"] as string);
+            if (model.Length == 0 || allDisks.Count(other => ModelEquals(model, other["Model"] as string)) != 1)
+                return null;
 
-                if (modelMatch != null)
-                    return modelMatch;
-            }
-
-            return null;
+            // LHM often exposes only a model and a provider-local identifier.
+            // Require one matching model on each side before grouping its readings.
+            IHardware modelMatch = FindUniqueStorageHardware(storageHardwares, drive => ModelEquals(model, drive.Name));
+            return modelMatch != null && IsTransportCompatible(disk, modelMatch) ? modelMatch : null;
         }
 
-        internal static IHardware FindStorageHardwareForDisk(
-            ManagementObject disk,
-            List<IHardware> storageHardwares,
-            List<ManagementObject> allDisks)
-        {
-            IHardware identityMatch = FindStorageHardwareForDisk(disk, storageHardwares);
+        internal static bool ModelEquals(string first, string second) =>
+            string.Equals(HardwareReportFormatHelper.SanitizeSingleLineText(first),
+                HardwareReportFormatHelper.SanitizeSingleLineText(second), StringComparison.OrdinalIgnoreCase);
 
-            if (identityMatch != null || !IsUsbBridgeDisk(disk) ||
-                allDisks == null ||
-                allDisks.Count(IsUsbBridgeDisk) != 1)
-            {
-                return identityMatch;
-            }
-
-            // A USB bridge normally exposes no usable serial/model in LHM. A
-            // singleton external SCSI bridge and a singleton LHM /usb node are a
-            // topology match, not an index match, and are safe to associate.
-            return FindUniqueStorageHardware(storageHardwares, HardwareReportFormatHelper.IsUsbStorageHardware);
-        }
+        internal static bool IsNvmePnpId(string pnpId) =>
+            HardwareReportFormatHelper.Safe(pnpId).StartsWith(@"SCSI\DISK&VEN_NVME&", StringComparison.OrdinalIgnoreCase);
 
         private static IHardware FindUniqueStorageHardware(
             IEnumerable<IHardware> drives,
@@ -209,10 +183,7 @@ namespace TrayTemps
                 return IsUsbBridgeDisk(disk);
 
             if (identifier.StartsWith("/nvme/", StringComparison.OrdinalIgnoreCase))
-            {
-                string pnpId = HardwareReportFormatHelper.Safe(disk["PNPDeviceID"]);
-                return pnpId.IndexOf("NVME", StringComparison.OrdinalIgnoreCase) >= 0;
-            }
+                return IsNvmePnpId(disk["PNPDeviceID"] as string);
 
             // Unknown LHM path types have no independently verifiable transport.
             return false;
@@ -243,66 +214,6 @@ namespace TrayTemps
             return !string.IsNullOrWhiteSpace(normalizedSerial) && normalizedSerial.Length >= 6;
         }
 
-        internal static void AppendStorageHealthSummary(StringBuilder sb, IHardware drive, SmartLifeInfo smartLifeInfo)
-        {
-            if (drive == null)
-                return;
-
-            var sensors = HardwareReportFormatHelper.DistinctSensors(drive.Sensors)
-                .Where(s => s.Value.HasValue)
-                .ToList();
-
-            bool unavailableLhmNvmeHealthSensors =
-                HardwareReportFormatHelper.HasUnavailableLhmNvmeHealthSensors(sensors);
-            if (unavailableLhmNvmeHealthSensors)
-            {
-                sensors = sensors
-                    .Where(s => !HardwareReportFormatHelper.IsUnavailableLhmNvmeHealthSensor(s))
-                    .ToList();
-            }
-
-            string remainingLife = HardwareReportFormatHelper.GetRemainingLifeText(sensors);
-            bool usedSmartLifeFallback = false;
-
-            if (string.IsNullOrWhiteSpace(remainingLife) && smartLifeInfo != null)
-            {
-                remainingLife = HardwareReportFormatHelper.FormatSmartLifeInfo(smartLifeInfo.RemainingPercent, smartLifeInfo.UsedPercent);
-                usedSmartLifeFallback = true;
-            }
-
-            if (!string.IsNullOrWhiteSpace(remainingLife))
-                sb.AppendLine(HardwareReportFormatHelper.Label("Life Remaining", remainingLife));
-            else if (unavailableLhmNvmeHealthSensors)
-                sb.AppendLine(HardwareReportFormatHelper.Label("Life Remaining", "N/A"));
-
-            if (usedSmartLifeFallback)
-                sb.AppendLine(HardwareReportFormatHelper.Label("Life Source", smartLifeInfo.Source));
-
-            var healthSensors = sensors
-                .Where(HardwareReportFormatHelper.IsStorageHealthSensor)
-                .OrderBy(HardwareReportFormatHelper.GetStorageHealthSortOrder)
-                .ThenBy(s => s.Name, HardwareReportFormatHelper.NaturalTextComparer)
-                .ToList();
-
-            if (!string.IsNullOrWhiteSpace(remainingLife))
-            {
-                healthSensors = healthSensors
-                    .Where(s => !HardwareReportFormatHelper.IsCanonicalStorageLifeSensor(s))
-                    .ToList();
-            }
-
-            if (healthSensors.Count == 0)
-            {
-                sb.AppendLine(HardwareReportFormatHelper.Label("Health Sensors", "N/A"));
-                return;
-            }
-
-            sb.AppendLine(HardwareReportFormatHelper.Label("Health Sensors", $"{healthSensors.Count} available"));
-
-            foreach (var sensor in healthSensors)
-                sb.AppendLine(HardwareReportFormatHelper.Label($"  {(sensor.Name == "Available Spare Threshold" ? "Spare Threshold" : sensor.Name)}", HardwareReportFormatHelper.FormatStorageSensorValue(sensor, sensors)));
-        }
-
         internal static void AppendSmartLifeInfo(StringBuilder sb, SmartLifeInfo smartLifeInfo)
         {
             if (smartLifeInfo == null)
@@ -325,7 +236,7 @@ namespace TrayTemps
                                  "FirmwareRevision, Partitions, PNPDeviceID, Index FROM Win32_DiskDrive");
                 physicalDisks = scopedWmiQuery(
                     @"root\Microsoft\Windows\Storage",
-                    "SELECT DeviceId, SerialNumber, BusType FROM MSFT_PhysicalDisk");
+                    "SELECT SerialNumber, BusType, HealthStatus, MediaType FROM MSFT_PhysicalDisk");
                 List<SmartLifeInfo> smartLifeInfos = StorageSmartInfoHelper.GetSmartLifeInfos(scopedWmiQuery);
 
                 return new StorageNativeData(disks, physicalDisks, smartLifeInfos);
@@ -343,125 +254,360 @@ namespace TrayTemps
             Action<IHardware> updateHardwareRecursive,
             StorageNativeData nativeData)
         {
-            var sb = new StringBuilder();
             var displayNames = new List<string>();
-            sb.Append(HardwareReportFormatHelper.Section("STORAGE"));
 
             List<ManagementObject> disks = nativeData?.Disks ?? new List<ManagementObject>();
             List<ManagementObject> physicalDisks = nativeData?.PhysicalDisks ?? new List<ManagementObject>();
             List<SmartLifeInfo> smartLifeInfos = nativeData?.SmartLifeInfos ?? new List<SmartLifeInfo>();
             var unmatchedSmartLifeInfos = new List<SmartLifeInfo>(smartLifeInfos);
-            var unmatchedStorageHardwares = storageHardwares == null
+            var availableStorageHardwares = storageHardwares == null
                 ? new List<IHardware>()
                 : storageHardwares.Where(d => d != null).ToList();
+            var unmatchedStorageHardwares = new List<IHardware>(availableStorageHardwares);
+            var diskRecords = new List<StorageDiskRecord>();
+            var unmatchedHardwareRecords = new List<StorageHardwareRecord>();
 
             if (disks.Count == 0)
             {
-                sb.AppendLine();
-                sb.AppendLine("  No storage information found.");
-
-                AppendUnmatchedStorageHardwaresSection(sb, unmatchedStorageHardwares, updateHardwareRecursive);
-                AppendUnmatchedSmartLifeInfosSection(sb, unmatchedSmartLifeInfos);
-
-                return new HardwareDiscoveryResult("Unknown Storage", sb.ToString(), displayNames, 0);
+                foreach (IHardware drive in unmatchedStorageHardwares)
+                    unmatchedHardwareRecords.Add(CaptureStorageHardware(drive, updateHardwareRecursive, null));
+                return CreateStorageResult("Unknown Storage", displayNames, 0, diskRecords,
+                    unmatchedHardwareRecords, unmatchedSmartLifeInfos);
             }
 
-            foreach (var disk in disks)
+            var diskPnpIds = disks.Select(disk => disk["PNPDeviceID"] as string).ToArray();
+            var matchedDrives = disks.Select(disk => FindStorageHardwareForDisk(disk, availableStorageHardwares, disks)).ToArray();
+            for (int index = 0; index < disks.Count; index++)
             {
+                var disk = disks[index];
                 string diskDisplayName = HardwareReportFormatHelper.GetDiskDisplayTitle(disk["Model"], disk["SerialNumber"]);
                 if (!string.IsNullOrWhiteSpace(diskDisplayName))
                     displayNames.Add(diskDisplayName);
 
-                sb.Append(HardwareReportFormatHelper.Group(diskDisplayName));
-                AppendStorageStaticDiskFields(sb, disk, physicalDisks);
+                IHardware matchedDrive = matchedDrives[index];
+                if (matchedDrive != null && matchedDrives.Count(drive => ReferenceEquals(drive, matchedDrive)) != 1)
+                    matchedDrive = null;
+                SmartLifeInfo smartLifeInfo = StorageSmartInfoHelper.FindSmartLifeInfoForDisk(diskPnpIds[index], diskPnpIds, smartLifeInfos);
+                StorageHardwareRecord health = null;
+                if (matchedDrive != null)
+                {
+                    health = CaptureStorageHardware(matchedDrive, updateHardwareRecursive, smartLifeInfo);
+                    unmatchedStorageHardwares.Remove(matchedDrive);
+                }
+                if (smartLifeInfo != null)
+                    unmatchedSmartLifeInfos.Remove(smartLifeInfo);
 
-                IHardware matchedDrive = FindStorageHardwareForDisk(disk, unmatchedStorageHardwares, disks);
-                SmartLifeInfo smartLifeInfo = StorageSmartInfoHelper.FindSmartLifeInfoForDisk(disk, smartLifeInfos);
-
-                if (matchedDrive != null || smartLifeInfo != null)
-                    AppendStorageHealthSectionForDisk(sb, matchedDrive, smartLifeInfo, unmatchedStorageHardwares, unmatchedSmartLifeInfos, updateHardwareRecursive);
+                diskRecords.Add(CaptureStorageDisk(disk, FindPhysicalDisk(disk, disks, physicalDisks),
+                    diskDisplayName, health, smartLifeInfo));
             }
 
-            AppendUnmatchedStorageHardwaresSection(sb, unmatchedStorageHardwares, updateHardwareRecursive);
-            AppendUnmatchedSmartLifeInfosSection(sb, unmatchedSmartLifeInfos);
+            foreach (IHardware drive in unmatchedStorageHardwares)
+                unmatchedHardwareRecords.Add(CaptureStorageHardware(drive, updateHardwareRecursive, null));
 
             string summary = displayNames.Count == 1
                 ? displayNames[0]
                 : displayNames.Count > 1 ? "Storage" : "Unknown Storage";
-            return new HardwareDiscoveryResult(summary, sb.ToString(), displayNames, disks.Count);
+            return CreateStorageResult(summary, displayNames, disks.Count, diskRecords,
+                unmatchedHardwareRecords, unmatchedSmartLifeInfos);
         }
 
-        internal static void AppendStorageHealthSectionForDisk(
-            StringBuilder sb,
-            IHardware matchedDrive,
-            SmartLifeInfo smartLifeInfo,
-            List<IHardware> unmatchedStorageHardwares,
-            List<SmartLifeInfo> unmatchedSmartLifeInfos,
-            Action<IHardware> updateHardwareRecursive)
+        private static HardwareDiscoveryResult CreateStorageResult(
+            string summary,
+            List<string> displayNames,
+            int count,
+            List<StorageDiskRecord> disks,
+            List<StorageHardwareRecord> unmatchedHardware,
+            List<SmartLifeInfo> unmatchedSmartLife)
+        {
+            var report = new StorageReportSnapshot(disks, unmatchedHardware, unmatchedSmartLife);
+            return new HardwareDiscoveryResult(summary, report.Format, displayNames, count);
+        }
+
+        private static StorageDiskRecord CaptureStorageDisk(
+            ManagementObject disk,
+            ManagementObject physicalDisk,
+            string displayName,
+            StorageHardwareRecord health,
+            SmartLifeInfo smartLife)
+        {
+            return new StorageDiskRecord(
+                displayName,
+                HardwareReportFormatHelper.Safe(disk["Model"]),
+                GetStorageInterfaceText(disk, physicalDisk),
+                GetStorageMediaType(disk, physicalDisk),
+                TryGetCapacity(disk["Size"]),
+                GetDisplaySerial(disk["SerialNumber"]),
+                HardwareReportFormatHelper.Safe(disk["FirmwareRevision"]),
+                HardwareReportFormatHelper.Safe(disk["Partitions"]),
+                HardwareReportFormatHelper.Safe(disk["PNPDeviceID"]),
+                health,
+                smartLife,
+                WmiQueryHelper.ReadUInt32(physicalDisk?["HealthStatus"]));
+        }
+
+        private static string GetStorageMediaType(ManagementObject disk, ManagementObject physicalDisk)
+        {
+            switch (WmiQueryHelper.ReadUInt32(physicalDisk?["MediaType"]))
+            {
+                case 3: return "HDD";
+                case 4: return "SSD";
+                case 5: return "Storage-class memory";
+                default: return HardwareReportFormatHelper.Safe(disk["MediaType"]);
+            }
+        }
+
+        private static long? TryGetCapacity(object value)
+        {
+            try
+            {
+                long bytes = Convert.ToInt64(value);
+                return bytes > 0 ? (long?)bytes : null;
+            }
+            catch { return null; }
+        }
+
+        private static StorageHardwareRecord CaptureStorageHardware(
+            IHardware hardware,
+            Action<IHardware> updateHardwareRecursive,
+            SmartLifeInfo smartLife)
+        {
+            try
+            {
+                updateHardwareRecursive(hardware);
+            }
+            catch (Exception ex)
+            {
+                Debug.WriteLine("UpdateHardwareRecursive(drive) failed: " + ex);
+            }
+
+            var sensors = HardwareReportFormatHelper.DistinctSensors(hardware.Sensors)
+                .Where(sensor => sensor.Value.HasValue)
+                .ToList();
+            bool unavailableNvmeHealth = HardwareReportFormatHelper.HasUnavailableLhmNvmeHealthSensors(sensors);
+            if (unavailableNvmeHealth)
+                sensors = sensors.Where(sensor => !HardwareReportFormatHelper.IsUnavailableLhmNvmeHealthSensor(sensor)).ToList();
+
+            string remainingLife = HardwareReportFormatHelper.GetRemainingLifeText(sensors);
+            string lifeSource = null;
+            if (string.IsNullOrWhiteSpace(remainingLife) && smartLife != null)
+            {
+                remainingLife = HardwareReportFormatHelper.FormatSmartLifeInfo(
+                    smartLife.RemainingPercent, smartLife.UsedPercent);
+                lifeSource = smartLife.Source;
+            }
+
+            bool hasRemainingLife = !string.IsNullOrWhiteSpace(remainingLife);
+            List<ISensor> healthSensors = sensors.Where(HardwareReportFormatHelper.IsStorageHealthSensor)
+                .OrderBy(HardwareReportFormatHelper.GetStorageHealthSortOrder)
+                .ThenBy(sensor => sensor.Name, HardwareReportFormatHelper.NaturalTextComparer)
+                .ToList();
+            if (hasRemainingLife)
+                healthSensors = healthSensors
+                    .Where(sensor => !HardwareReportFormatHelper.IsCanonicalStorageLifeSensor(sensor))
+                    .ToList();
+
+            var sensorRecords = healthSensors.Select(sensor => new StorageSensorRecord(
+                sensor.SensorType,
+                HardwareReportFormatHelper.Safe(sensor.Name),
+                HardwareReportFormatHelper.GetStorageSensorDisplayReading(sensor, sensors))).ToList();
+            return new StorageHardwareRecord(
+                HardwareReportFormatHelper.Safe(hardware.Name),
+                HardwareReportFormatHelper.Safe(hardware.Identifier),
+                unavailableNvmeHealth,
+                remainingLife,
+                lifeSource,
+                sensorRecords);
+        }
+
+        private sealed class StorageReportSnapshot
+        {
+            private readonly List<StorageDiskRecord> _disks;
+            private readonly List<StorageHardwareRecord> _unmatchedHardware;
+            private readonly List<SmartLifeInfo> _unmatchedSmartLife;
+
+            internal StorageReportSnapshot(
+                IEnumerable<StorageDiskRecord> disks,
+                IEnumerable<StorageHardwareRecord> unmatchedHardware,
+                IEnumerable<SmartLifeInfo> unmatchedSmartLife)
+            {
+                _disks = disks.ToList();
+                _unmatchedHardware = unmatchedHardware.ToList();
+                _unmatchedSmartLife = unmatchedSmartLife.ToList();
+            }
+
+            internal string Format()
+            {
+                var sb = new StringBuilder();
+                sb.Append(HardwareReportFormatHelper.Section("STORAGE"));
+
+                if (_disks.Count == 0)
+                {
+                    sb.AppendLine();
+                    sb.AppendLine("  No storage information found.");
+                }
+
+                foreach (StorageDiskRecord disk in _disks)
+                {
+                    sb.Append(HardwareReportFormatHelper.Group(disk.DisplayName));
+                    AppendDiskFields(sb, disk);
+                    if (disk.Health != null || disk.SmartLife != null)
+                        AppendDiskHealth(sb, disk.Health, disk.SmartLife);
+                }
+
+                AppendUnmatchedHardware(sb, _unmatchedHardware);
+                AppendUnmatchedSmartLifeInfosSection(sb, _unmatchedSmartLife);
+                return sb.ToString();
+            }
+        }
+
+        private sealed class StorageDiskRecord
+        {
+            internal StorageDiskRecord(
+                string displayName, string model, string interfaceType, string mediaType, long? capacityBytes,
+                string serial, string firmware, string partitions, string pnpId,
+                StorageHardwareRecord health, SmartLifeInfo smartLife, uint? windowsHealth)
+            {
+                DisplayName = displayName;
+                Model = model;
+                InterfaceType = interfaceType;
+                MediaType = mediaType;
+                CapacityBytes = capacityBytes;
+                Serial = serial;
+                Firmware = firmware;
+                Partitions = partitions;
+                PnpId = pnpId;
+                Health = health;
+                SmartLife = smartLife;
+                WindowsHealth = windowsHealth;
+            }
+
+            internal string DisplayName { get; }
+            internal string Model { get; }
+            internal string InterfaceType { get; }
+            internal string MediaType { get; }
+            internal long? CapacityBytes { get; }
+            internal string Serial { get; }
+            internal string Firmware { get; }
+            internal string Partitions { get; }
+            internal string PnpId { get; }
+            internal StorageHardwareRecord Health { get; }
+            internal SmartLifeInfo SmartLife { get; }
+            internal uint? WindowsHealth { get; }
+        }
+
+        private sealed class StorageHardwareRecord
+        {
+            internal StorageHardwareRecord(
+                string name, string identifier, bool unavailableNvmeHealth,
+                string remainingLife, string lifeSource, List<StorageSensorRecord> sensors)
+            {
+                Name = name;
+                Identifier = identifier;
+                UnavailableNvmeHealth = unavailableNvmeHealth;
+                RemainingLife = remainingLife;
+                LifeSource = lifeSource;
+                Sensors = sensors;
+            }
+
+            internal string Name { get; }
+            internal string Identifier { get; }
+            internal bool UnavailableNvmeHealth { get; }
+            internal string RemainingLife { get; }
+            internal string LifeSource { get; }
+            internal List<StorageSensorRecord> Sensors { get; }
+        }
+
+        private sealed class StorageSensorRecord
+        {
+            internal StorageSensorRecord(SensorType type, string name, float? value)
+            {
+                Type = type;
+                Name = name;
+                Value = value;
+            }
+
+            internal SensorType Type { get; }
+            internal string Name { get; }
+            internal float? Value { get; }
+        }
+
+        private static void AppendDiskFields(StringBuilder sb, StorageDiskRecord disk)
+        {
+            sb.AppendLine(HardwareReportFormatHelper.Label("Model", disk.Model));
+            sb.AppendLine(HardwareReportFormatHelper.Label("Interface", disk.InterfaceType));
+            sb.AppendLine(HardwareReportFormatHelper.Label("Media Type", disk.MediaType));
+            sb.AppendLine(HardwareReportFormatHelper.Label("Size",
+                disk.CapacityBytes.HasValue
+                    ? HardwareReportFormatHelper.SizeHuman(disk.CapacityBytes.Value, useBinaryUnitLabels: true)
+                    : "N/A"));
+            sb.AppendLine(HardwareReportFormatHelper.Label("Serial", disk.Serial));
+            sb.AppendLine(HardwareReportFormatHelper.Label("Firmware", disk.Firmware));
+            sb.AppendLine(HardwareReportFormatHelper.Label("Partitions", disk.Partitions));
+            sb.AppendLine(HardwareReportFormatHelper.Label("PNP ID", disk.PnpId));
+            switch (disk.WindowsHealth)
+            {
+                case 0:
+                    sb.AppendLine(HardwareReportFormatHelper.Label("Windows Health", "Healthy"));
+                    break;
+                case 1:
+                    sb.AppendLine(HardwareReportFormatHelper.Label("Windows Health", "Warning"));
+                    break;
+                case 2:
+                    sb.AppendLine(HardwareReportFormatHelper.Label("Windows Health", "Unhealthy"));
+                    break;
+            }
+        }
+
+        private static void AppendDiskHealth(StringBuilder sb, StorageHardwareRecord hardware, SmartLifeInfo smartLife)
         {
             sb.AppendLine();
             sb.AppendLine("  Health / SMART");
-
-            if (matchedDrive != null)
+            if (hardware == null)
             {
-                string driveIdentifier = HardwareReportFormatHelper.Safe(matchedDrive.Identifier);
-                sb.AppendLine(HardwareReportFormatHelper.Label("Identifier", driveIdentifier));
-
-                try
-                {
-                    updateHardwareRecursive(matchedDrive);
-                }
-                catch (Exception ex)
-                {
-                    Debug.WriteLine("UpdateHardwareRecursive(drive) failed: " + ex);
-                }
-
-                AppendStorageHealthSummary(sb, matchedDrive, smartLifeInfo);
-                unmatchedStorageHardwares.Remove(matchedDrive);
-            }
-            else
-            {
-                AppendSmartLifeInfo(sb, smartLifeInfo);
+                AppendSmartLifeInfo(sb, smartLife);
+                return;
             }
 
-            if (smartLifeInfo != null)
-                unmatchedSmartLifeInfos.Remove(smartLifeInfo);
+            sb.AppendLine(HardwareReportFormatHelper.Label("Identifier", hardware.Identifier));
+            AppendStorageHealthSnapshot(sb, hardware);
         }
 
-        internal static void AppendUnmatchedStorageHardwaresSection(
-            StringBuilder sb,
-            List<IHardware> unmatchedStorageHardwares,
-            Action<IHardware> updateHardwareRecursive)
+        private static void AppendStorageHealthSnapshot(StringBuilder sb, StorageHardwareRecord health)
         {
-            if (unmatchedStorageHardwares == null || unmatchedStorageHardwares.Count == 0)
-                return;
+            if (!string.IsNullOrWhiteSpace(health.RemainingLife))
+                sb.AppendLine(HardwareReportFormatHelper.Label("Life Remaining", health.RemainingLife));
+            else if (health.UnavailableNvmeHealth)
+                sb.AppendLine(HardwareReportFormatHelper.Label("Life Remaining", "N/A"));
+            if (!string.IsNullOrWhiteSpace(health.LifeSource))
+                sb.AppendLine(HardwareReportFormatHelper.Label("Life Source", health.LifeSource));
 
-            sb.Append(HardwareReportFormatHelper.Group("Unmatched LibreHardwareMonitor Drives / Health"));
-
-            foreach (var drive in unmatchedStorageHardwares)
+            if (health.Sensors.Count == 0)
             {
-                string driveIdentifier = HardwareReportFormatHelper.Safe(drive.Identifier);
+                sb.AppendLine(HardwareReportFormatHelper.Label("Health Sensors", "N/A"));
+                return;
+            }
+            sb.AppendLine(HardwareReportFormatHelper.Label("Health Sensors", $"{health.Sensors.Count} available"));
+            foreach (StorageSensorRecord sensor in health.Sensors)
+                sb.AppendLine(HardwareReportFormatHelper.Label(
+                    $"  {(sensor.Name == "Available Spare Threshold" ? "Spare Threshold" : sensor.Name)}",
+                    HardwareReportFormatHelper.FormatSensorValue(sensor.Type, sensor.Value)));
+        }
 
-                string driveName = HardwareReportFormatHelper.Safe(drive.Name);
-                sb.AppendLine(HardwareReportFormatHelper.Label("Drive", driveName == "N/A" ? driveIdentifier : driveName));
-                sb.AppendLine(HardwareReportFormatHelper.Label("Identifier", driveIdentifier));
-
-                try
-                {
-                    updateHardwareRecursive(drive);
-                }
-                catch (Exception ex)
-                {
-                    Debug.WriteLine("UpdateHardwareRecursive(drive) failed: " + ex);
-                }
-
-                // An unmatched LHM node has no verified WMI identity. Do not attach
-                // WMI SMART data merely because its displayed name looks similar.
-                AppendStorageHealthSummary(sb, drive, null);
-
+        private static void AppendUnmatchedHardware(StringBuilder sb, List<StorageHardwareRecord> hardware)
+        {
+            if (hardware.Count == 0)
+                return;
+            sb.Append(HardwareReportFormatHelper.Group("Unmatched LibreHardwareMonitor Drives / Health"));
+            foreach (StorageHardwareRecord drive in hardware)
+            {
+                sb.AppendLine(HardwareReportFormatHelper.Label("Drive", drive.Name == "N/A" ? drive.Identifier : drive.Name));
+                sb.AppendLine(HardwareReportFormatHelper.Label("Identifier", drive.Identifier));
+                AppendStorageHealthSnapshot(sb, drive);
                 sb.AppendLine();
             }
         }
+
+
     }
 
     internal sealed class StorageNativeData : IDisposable

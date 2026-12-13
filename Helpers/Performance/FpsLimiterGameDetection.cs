@@ -21,6 +21,15 @@ namespace TrayTemps
         internal static bool IsDefaultExcluded(string name) =>
             DefaultExclusions.Contains(name, StringComparer.OrdinalIgnoreCase);
 
+        private static readonly char[] ProcessListSeparators = { ',', ';', '\r', '\n' };
+
+        internal static bool MatchesExcludedProcess(string name, string exclusions) =>
+            !string.IsNullOrEmpty(exclusions) &&
+            exclusions.Split(ProcessListSeparators, StringSplitOptions.RemoveEmptyEntries)
+                .Select(item => item.Trim()).Where(item => item.Length != 0)
+                .Any(item => string.Equals(item.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)
+                    ? item.Substring(0, item.Length - 4) : item, name, StringComparison.OrdinalIgnoreCase));
+
         [DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();
         [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr window, out uint processId);
         [DllImport("user32.dll")] private static extern bool IsWindowVisible(IntPtr window);
@@ -35,13 +44,18 @@ namespace TrayTemps
             return pid != GetCurrentProcessId() && pid <= int.MaxValue ? (int)pid : 0;
         }
 
-        internal static bool IsGameProcess(int pid)
+        internal static bool IsGameProcess(int pid, string exclusions)
         {
             try
             {
                 using (var process = Process.GetProcessById(pid))
                 {
-                    if (IsDefaultExcluded(process.ProcessName))
+                    string name = process.ProcessName;
+                    // Start and Search can own a graphics-accelerated foreground window.
+                    if (IsDefaultExcluded(name) ||
+                        string.Equals(name, "SearchHost", StringComparison.OrdinalIgnoreCase) ||
+                        string.Equals(name, "StartMenuExperienceHost", StringComparison.OrdinalIgnoreCase) ||
+                        MatchesExcludedProcess(name, exclusions))
                         return false;
                     return Evaluate(null, true,
                         process.Modules.Cast<ProcessModule>().Select(module => module.ModuleName),

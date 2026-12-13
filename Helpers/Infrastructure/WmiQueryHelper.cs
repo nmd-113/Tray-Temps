@@ -32,6 +32,8 @@ namespace TrayTemps
             catch (Exception ex)
             {
                 Debug.WriteLine("WmiQuery failed: " + ex);
+                DisposeAll(list);
+                list.Clear();
                 return false;
             }
         }
@@ -53,6 +55,8 @@ namespace TrayTemps
             catch (Exception ex)
             {
                 Debug.WriteLine("WmiQuery (scoped) failed: " + ex);
+                DisposeAll(list);
+                list.Clear();
             }
 
             return list;
@@ -69,5 +73,23 @@ namespace TrayTemps
                 catch (Exception ex) { Debug.WriteLine("Disposing WMI object failed: " + ex); }
             }
         }
+
+        internal static T[] Collect<T>(
+            Func<string, List<ManagementObject>> query, string statement, Func<ManagementObject, T> snapshot)
+        {
+            var rows = query(statement);
+            try
+            {
+                return rows.Select(snapshot).ToArray();
+            }
+            finally
+            {
+                DisposeAll(rows);
+            }
+        }
+
+        internal static uint? ReadUInt32(object value) => uint.TryParse(value?.ToString(), out uint number) ? number : (uint?)null;
+
+        internal static ulong? ReadUInt64(object value) => ulong.TryParse(value?.ToString(), out ulong number) ? number : (ulong?)null;
     }
 }

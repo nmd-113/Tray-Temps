@@ -17,9 +17,9 @@
   <ItemGroup>
     <Reference Include="System"/><Reference Include="System.Core"/><Reference Include="System.Drawing"/><Reference Include="System.Windows.Forms"/>
     <Reference Include="UIAutomationClient"/><Reference Include="UIAutomationTypes"/><Reference Include="WindowsBase"/>
-    <Reference Include="System.Text.Json"><HintPath>$(UserProfile)\.nuget\packages\system.text.json\10.0.8\lib\net462\System.Text.Json.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="System.Text.Json"><HintPath>$(UserProfile)\.nuget\packages\system.text.json\10.0.16\lib\net462\System.Text.Json.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="System.Memory"><HintPath>$(UserProfile)\.nuget\packages\system.memory\4.6.3\lib\net462\System.Memory.dll</HintPath><Private>false</Private></Reference>
-    <Reference Include="Microsoft.Bcl.AsyncInterfaces"><HintPath>$(UserProfile)\.nuget\packages\microsoft.bcl.asyncinterfaces\10.0.8\lib\net462\Microsoft.Bcl.AsyncInterfaces.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="Microsoft.Bcl.AsyncInterfaces"><HintPath>$(UserProfile)\.nuget\packages\microsoft.bcl.asyncinterfaces\10.0.16\lib\net462\Microsoft.Bcl.AsyncInterfaces.dll</HintPath><Private>false</Private></Reference>
     <ProjectReference Include="..\Tray-Temps.csproj"><Project>{35A23971-BBAE-499F-A660-568E8895ACE6}</Project><Name>Tray-Temps</Name><SetPlatform>Platform=x64</SetPlatform><Private>true</Private></ProjectReference>
     <ProjectReference Include="..\FpsLimiter.Core\FpsLimiter.Core.csproj"><Project>{25AEEA50-CB6D-4937-BE55-2105746A43B0}</Project><Name>FpsLimiter.Core</Name><SetPlatform>Platform=AnyCPU</SetPlatform><Private>false</Private></ProjectReference>
     <Compile Include="IntegrationTests.cs"/>

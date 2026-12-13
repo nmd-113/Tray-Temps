@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Drawing;
 using System.Linq;
 using System.Reflection;
@@ -22,14 +23,66 @@ internal static class AppAuditTests
         Console.WriteLine("PASS " + (++_checks) + ": " + message);
     }
     private static Task Refresh(HardwareDetailsDialog dialog) =>
-        (Task)typeof(HardwareDetailsDialog).GetMethod("UpdateLiveSensorsAsync", Private).Invoke(dialog, null);
+        (Task)typeof(HardwareDetailsDialog).GetMethod("UpdateLiveSensorsAsync", Private).Invoke(dialog, new object[] { false });
     private static void StopTimer(HardwareDetailsDialog dialog) =>
         ((Timer)typeof(HardwareDetailsDialog).GetField("_liveTimer", Private).GetValue(dialog)).Stop();
+
+    private static void HardwareDetailsLayout(HardwareDetailsDialog dialog)
+    {
+        var actionPanel = Find<Panel>(dialog, "detailsActionPanel");
+        var status = Find<Label>(dialog, "_detailsStatusLabel");
+        var refresh = Find<Button>(dialog, "_refreshDetailsBtn");
+        var bottomBar = Find<Panel>(dialog, "bottomBar");
+        var actions = Find<FlowLayoutPanel>(dialog, "bottomActionsPanel");
+        var includeIds = Find<CheckBox>(dialog, "includeDeviceIdsCheckBox");
+        var copy = Find<Button>(dialog, "_copyBtn");
+        Color darkCheckboxBack = Color.Empty;
+
+        foreach (bool light in new[] { false, true })
+        {
+            dialog.SetLightTheme(light);
+            foreach (Size size in new[] { new Size(640, 440), new Size(920, 650) })
+            {
+                dialog.Size = size;
+                Application.DoEvents();
+                var buttons = new[] { copy, Find<Button>(dialog, "copyAllBtn"), refresh, Find<Button>(dialog, "_closeBtn") };
+                bool buttonsFit = refresh.Parent == actions && actions.Parent == bottomBar &&
+                    actions.Left >= 0 && actions.Right <= bottomBar.ClientSize.Width &&
+                    actions.Top >= 0 && actions.Bottom <= bottomBar.ClientSize.Height &&
+                    buttons.All(button => button.Parent == actions && button.Top >= 0 &&
+                    button.Bottom <= actions.ClientSize.Height && button.Left >= 0 &&
+                    button.Right <= actions.ClientSize.Width);
+                for (int first = 0; first < buttons.Length; first++)
+                    for (int second = first + 1; second < buttons.Length; second++)
+                        buttonsFit &= !buttons[first].Bounds.IntersectsWith(buttons[second].Bounds);
+                Check(buttonsFit,
+                    "Refresh and copy buttons fit without overlap in the bottom bar at " + size +
+                    " (actions " + actions.Bounds + ", widths " + string.Join(",", buttons.Select(button => button.Width)) + ")");
+                Check(includeIds.Parent == bottomBar && !includeIds.Bounds.IntersectsWith(actions.Bounds),
+                    "device ID option stays clear of the bottom-bar buttons at " + size +
+                    " (checkbox " + includeIds.Bounds + ", actions " + actions.Bounds + ")");
+            }
+            Check(!includeIds.UseVisualStyleBackColor && includeIds.BackColor == bottomBar.BackColor &&
+                includeIds.ForeColor != includeIds.BackColor,
+                "device ID option follows the " + (light ? "light" : "dark") + " dialog theme");
+            if (!light)
+                darkCheckboxBack = includeIds.BackColor;
+            else
+                Check(darkCheckboxBack != includeIds.BackColor,
+                    "device ID option changes surface color between themes");
+        }
+
+        dialog.SetLightTheme(false);
+        dialog.Size = new Size(760, 520);
+        Application.DoEvents();
+    }
 
     internal static async Task Run()
     {
         _checks = 0;
         UpdateResponses();
+        HardwareReportLabelsAndIdentity();
+        HardwareReportFormatting();
         using (var host = new Host())
         {
             host.Show();
@@ -77,6 +130,65 @@ internal static class AppAuditTests
             "service-error objects are handled without treating them as release lists");
     }
 
+    private static void HardwareReportLabelsAndIdentity()
+    {
+        const long gib = 1024L * 1024 * 1024;
+        string configuration = HardwareReportFormatHelper.FormatRamConfiguration(new List<long> { gib, gib + gib / 2 });
+        Check(configuration.Contains(" + ") && configuration.Contains(HardwareReportFormatHelper.FormatRamCapacity(gib + gib / 2)),
+            "fractional memory capacities remain distinct in the module summary");
+        Check(HardwareInfoQueryHelper.FormatRamSummary("32 GiB", new HashSet<uint> { 26 }, new HashSet<uint> { 3200 })
+            .Contains("DDR4 · 3200 MT/s"), "uniform DDR memory shows its configured transfer rate");
+        Check(HardwareInfoQueryHelper.FormatRamSummary("32 GiB", new HashSet<uint> { 26, 34 }, new HashSet<uint> { 3200, 4800 })
+            .Contains("Mixed memory types · Mixed configured rates"), "mixed memory types and configured rates are explicit");
+        Check(!HardwareInfoQueryHelper.FormatRamSummary("32 GiB", new HashSet<uint> { 26 }, new HashSet<uint> { 0, 3200 })
+            .Contains("3200"), "a partial configured rate is not reported as system-wide");
+
+        const string firstDisk = @"SCSI\Disk&Ven_Example&Prod_SameSSD\Instance-A";
+        const string secondDisk = @"SCSI\Disk&Ven_Example&Prod_SameSSD\Instance-B";
+        var firstLife = new SmartLifeInfo(firstDisk.ToUpperInvariant() + "_0", 90, 10, "fixture");
+        var secondLife = new SmartLifeInfo(secondDisk, 80, 20, "fixture");
+        var disks = new[] { firstDisk, secondDisk };
+        var readings = new[] { firstLife, secondLife };
+        Check(StorageSmartInfoHelper.FindSmartLifeInfoForDisk(firstDisk, disks, readings) == firstLife &&
+            StorageSmartInfoHelper.FindSmartLifeInfoForDisk(secondDisk, disks, readings) == secondLife,
+            "same-model disks receive their own exact SMART instance, with or without a WMI suffix");
+        Check(StorageSmartInfoHelper.FindSmartLifeInfoForDisk(firstDisk, disks,
+            new[] { new SmartLifeInfo("SameSSD", 99, 1, "fixture"), new SmartLifeInfo(firstDisk + "extra", 99, 1, "fixture") }) == null,
+            "model and partial instance matches are rejected");
+        Check(StorageSmartInfoHelper.FindSmartLifeInfoForDisk(firstDisk, new[] { firstDisk, firstDisk + "_0" }, readings) == null &&
+            StorageSmartInfoHelper.FindSmartLifeInfoForDisk(firstDisk, disks, new[] { firstLife, firstLife }) == null,
+            "SMART results shared by two disk identities or duplicated by the provider stay unmatched");
+        Check(StorageReportHelper.ModelEquals(" KINGSTON SA400S37480G ", "kingston sa400s37480g") &&
+            !StorageReportHelper.ModelEquals("HS-SSD-E1000 1024G", "HS-SSD-E1000") &&
+            !StorageReportHelper.ModelEquals("Example-A", "Example A"),
+            "storage model comparison ignores casing and padding while preserving the full model");
+        Check(StorageReportHelper.IsNvmePnpId(@"SCSI\DISK&VEN_NVME&PROD_HS-SSD-E1000_102\Instance") &&
+            !StorageReportHelper.IsNvmePnpId(@"SCSI\DISK&VEN_USB&PROD_NVME_BRIDGE\Instance"),
+            "NVMe transport recognition uses the Windows vendor marker and excludes generic bridges");
+        DateTime sampledAt = new DateTime(2026, 12, 10, 0, 0, 0, DateTimeKind.Utc);
+        Check(!StorageLiveSensorFallbackHelper.IsActivitySampleExpired(sampledAt, sampledAt.AddSeconds(9)) &&
+            StorageLiveSensorFallbackHelper.IsActivitySampleExpired(sampledAt, sampledAt.AddSeconds(10)) &&
+            StorageLiveSensorFallbackHelper.IsActivitySampleExpired(DateTime.MinValue, sampledAt) &&
+            StorageLiveSensorFallbackHelper.IsActivitySampleExpired(sampledAt.AddSeconds(1), sampledAt),
+            "storage activity fallback expires after its bounded WMI recovery grace period or a clock rollback");
+        Check(HardwareReportFormatHelper.SizeHuman(gib, useBinaryUnitLabels: true).EndsWith(" GiB"),
+            "binary storage capacities carry a GiB label");
+    }
+
+    private static void HardwareReportFormatting()
+    {
+        int renders = 0;
+        var result = new HardwareDiscoveryResult("Example", () =>
+        {
+            renders++;
+            return "Example report";
+        }, new List<string> { "Example" }, 1);
+        Check(result.Summary == "Example" && result.DisplayNames.Single() == "Example" && result.Count == 1 && renders == 0,
+            "component rows can read discovery summaries without rendering full reports");
+        Check(result.Details == "Example report" && result.Details == "Example report" && renders == 1,
+            "reopening a details report reuses the rendered snapshot");
+    }
+
     private static async Task LiveSensorUpdates(Form host)
     {
         int calls = 0;
@@ -90,8 +202,15 @@ internal static class AppAuditTests
             await Task.Delay(30);
             StopTimer(dialog);
             var box = Find<RichTextBox>(dialog, "_liveBox");
+            Check(calls == 0 && !((Timer)typeof(HardwareDetailsDialog).GetField("_liveTimer", Private).GetValue(dialog)).Enabled,
+                "the details page does not poll live sensors");
+            Find<Button>(dialog, "_sensorsMenuBtn").PerformClick();
+            await Task.Delay(50);
+            StopTimer(dialog);
             Check(calls == 1 && box.Text.Replace("\r\n", "\n") == sample.Replace("\r\n", "\n"),
-                "showing hardware details immediately reads the first live sample");
+                "opening the Sensors page immediately reads the first live sample");
+            Check(!((Timer)typeof(HardwareDetailsDialog).GetField("_liveTimer", Private).GetValue(dialog)).Enabled,
+                "the sensor timer can be stopped after a sample for serialized testing");
             var subtitle = Find<Label>(dialog, "_subtitleLabel");
             Check(subtitle.Parent.ClientRectangle.Contains(subtitle.Bounds), "hardware subtitle fits entirely inside its title bar");
             box.Select(4, 11);
@@ -115,23 +234,60 @@ internal static class AppAuditTests
             fail = false;
             await Refresh(dialog);
             Check(box.Text == sample, "the same sample can recover after a query error without stale text-cache suppression");
+            int detailReads = 0;
+            dialog.SetDetailsTextFactory(() => { detailReads++; return Task.FromResult("Updated specifications"); });
+            var includeIds = Find<CheckBox>(dialog, "includeDeviceIdsCheckBox");
+            Check(!includeIds.Checked, "device identifiers are omitted from copied reports by default");
+            HardwareDetailsLayout(dialog);
+            dialog.SetDetailsText("Previous specifications");
+            await (Task)typeof(HardwareDetailsDialog).GetMethod("RefreshDetailsAsync", BindingFlags.Instance | BindingFlags.NonPublic, null, Type.EmptyTypes, null).Invoke(dialog, null);
+            Check(detailReads == 1 && Find<RichTextBox>(dialog, "_detailsBox").Text == "Updated specifications",
+                "details refresh uses its attached callback and replaces the report on success");
+            dialog.SetDetailsText("Late initial report");
+            Check(Find<RichTextBox>(dialog, "_detailsBox").Text == "Updated specifications",
+                "a late initial report cannot overwrite a completed manual refresh");
+            dialog.SetDetailsTextFactory(() => Task.FromResult<string>(null));
+            await (Task)typeof(HardwareDetailsDialog).GetMethod("RefreshDetailsAsync", BindingFlags.Instance | BindingFlags.NonPublic, null, Type.EmptyTypes, null).Invoke(dialog, null);
+            Check(Find<RichTextBox>(dialog, "_detailsBox").Text == "Updated specifications" &&
+                Find<Label>(dialog, "_detailsStatusLabel").Text.Contains("previous report"),
+                "an unavailable report refresh preserves the last complete report");
+            dialog.SetDetailsTextFactory(() => Task.FromException<string>(new InvalidOperationException("Controlled details failure")));
+            await (Task)typeof(HardwareDetailsDialog).GetMethod("RefreshDetailsAsync", BindingFlags.Instance | BindingFlags.NonPublic, null, Type.EmptyTypes, null).Invoke(dialog, null);
+            Check(Find<RichTextBox>(dialog, "_detailsBox").Text == "Updated specifications" &&
+                Find<Label>(dialog, "_detailsStatusLabel").Text.Contains("previous report") &&
+                Find<Button>(dialog, "_refreshDetailsBtn").Enabled,
+                "a failed details refresh reports the error without discarding the last report");
+            string report = "Processor ID: 1234\r\nSerial: ABC\r\nInstance: /cpu/0\r\nModel: Example\r\nPNP ID: ROOT\\Example\r\nPNP Device ID: PCI\\VEN_1234";
+            string filtered = (string)typeof(HardwareDetailsDialog).GetMethod("FilterDeviceIdentifiers", Private).Invoke(dialog, new object[] { report });
+            Check(!filtered.Contains("1234") && !filtered.Contains("ABC") && !filtered.Contains("/cpu/0") &&
+                !filtered.Contains("ROOT\\Example") && !filtered.Contains("PCI\\VEN_1234") && filtered.Contains("Model: Example"),
+                "copy filtering removes serial, processor, PNP and instance identifiers while preserving hardware details");
+            includeIds.Checked = true;
+            Check((string)typeof(HardwareDetailsDialog).GetMethod("FilterDeviceIdentifiers", Private).Invoke(dialog, new object[] { report }) == report,
+                "the Include device IDs option preserves all diagnostic identifiers");
             int before = calls;
             dialog.WindowState = FormWindowState.Minimized;
             await Refresh(dialog);
-            Check(calls == before, "minimized hardware dialogs perform no live sensor reads");
+            Check(calls == before && !((Timer)typeof(HardwareDetailsDialog).GetField("_liveTimer", Private).GetValue(dialog)).Enabled,
+                "minimized hardware dialogs stop polling and perform no live sensor reads");
             dialog.WindowState = FormWindowState.Normal;
+            StopTimer(dialog);
+            int beforeHide = calls;
             dialog.Hide();
             await Refresh(dialog);
-            Check(calls == before, "hidden hardware dialogs perform no live sensor reads");
+            Check(calls == beforeHide && !((Timer)typeof(HardwareDetailsDialog).GetField("_liveTimer", Private).GetValue(dialog)).Enabled,
+                "hidden hardware dialogs stop polling and perform no live sensor reads");
             dialog.Show(host);
-            await Refresh(dialog);
-            Check(calls == before + 1, "visible hardware dialogs resume live reads");
+            await Task.Delay(50);
+            StopTimer(dialog);
+            Check(calls == beforeHide + 1, "visible hardware dialogs resume polling and read sensors");
+            int beforeShutdown = calls;
             stopping = true;
             await Refresh(dialog);
-            Check(calls == before + 1, "shutdown prevents a new live query from starting");
+            Check(calls == beforeShutdown, "shutdown prevents a new live query from starting");
             dialog.Close();
             await Refresh(dialog);
-            Check(calls == before + 1, "closed hardware dialogs perform no further reads");
+            Check(calls == beforeShutdown, "closed hardware dialogs perform no further reads");
         }
 
         var pending = new TaskCompletionSource<string>();

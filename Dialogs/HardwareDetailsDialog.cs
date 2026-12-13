@@ -9,10 +9,15 @@ using TrayTemps;
 public partial class HardwareDetailsDialog : Form
 {
     private Func<Task<string>> _liveTextFactory;
+    private Func<Task<string>> _detailsTextFactory;
     private readonly Func<bool> _shouldStopLiveUpdates;
     private bool _hasSensors;
     private bool _showingSensors;
     private bool _liveUpdateBusy;
+    private bool _detailsUpdateBusy;
+    private bool _initialDetailsPending;
+    private bool _detailsRefreshSucceeded;
+    private TaskCompletionSource<bool> _liveUpdateFinished;
     private string _lastLiveText;
 
     private Color _menuBg = Color.FromArgb(30, 30, 30);
@@ -110,6 +115,13 @@ public partial class HardwareDetailsDialog : Form
         base.OnResize(e);
         if (!TrayTemps.EmbeddedFonts.IsDesignTime(this))
             resizeGrip?.UpdateDpiSize();
+        UpdateLiveTimer();
+    }
+
+    protected override void OnVisibleChanged(EventArgs e)
+    {
+        base.OnVisibleChanged(e);
+        UpdateLiveTimer();
     }
 
     private void HardwareDetailsDialog_Shown(object sender, EventArgs e)
@@ -118,11 +130,7 @@ public partial class HardwareDetailsDialog : Form
         ClearSelection(_liveBox);
         ShowPage(false);
 
-        if (_hasSensors)
-        {
-            _liveTimer.Start();
-            _ = RunInitialLiveSensorUpdateAsync();
-        }
+        UpdateLiveTimer();
     }
 
     private async Task RunInitialLiveSensorUpdateAsync()
@@ -164,10 +172,7 @@ public partial class HardwareDetailsDialog : Form
             _liveTimer.Stop();
             await UpdateLiveSensorsAsync();
 
-            if (!IsDisposed && (_shouldStopLiveUpdates == null || !_shouldStopLiveUpdates()))
-            {
-                _liveTimer.Start();
-            }
+            UpdateLiveTimer(immediate: false);
         }
         catch (Exception ex)
         {
@@ -180,8 +185,14 @@ public partial class HardwareDetailsDialog : Form
     private void closeTopBtn_Click(object sender, EventArgs e) => Close();
     private void minimizeBtn_Click(object sender, EventArgs e) => WindowState = FormWindowState.Minimized;
 
-    private void copyAllBtn_Click(object sender, EventArgs e)
+    private async void copyAllBtn_Click(object sender, EventArgs e)
     {
+        if (_hasSensors && !_showingSensors)
+            await UpdateLiveSensorsAsync(force: true);
+
+        if (IsDisposed || !IsHandleCreated)
+            return;
+
         var sb = new System.Text.StringBuilder();
 
         if (!string.IsNullOrWhiteSpace(_detailsBox.Text))
@@ -194,12 +205,12 @@ public partial class HardwareDetailsDialog : Form
             sb.Append(_liveBox.Text);
         }
 
-        CopyToClipboard(sb.ToString());
+        CopyToClipboard(FilterDeviceIdentifiers(sb.ToString()));
     }
 
     private void _copyBtn_Click(object sender, EventArgs e)
     {
-        CopyToClipboard(_showingSensors ? _liveBox.Text : _detailsBox.Text);
+        CopyToClipboard(FilterDeviceIdentifiers(_showingSensors ? _liveBox.Text : _detailsBox.Text));
     }
 
     private void ShowPage(bool sensors)
@@ -222,6 +233,7 @@ public partial class HardwareDetailsDialog : Form
 
         ClearSelection(sensors ? _liveBox : _detailsBox);
         _closeBtn.Focus();
+        UpdateLiveTimer();
     }
 
     private void ApplyTheme(bool light)
@@ -255,6 +267,9 @@ public partial class HardwareDetailsDialog : Form
         _detailsBox.ForeColor = theme.BodyText;
         _liveBox.BackColor = theme.SecondarySurface;
         _liveBox.ForeColor = light ? theme.Accent : Color.FromArgb(120, 210, 255);
+        includeDeviceIdsCheckBox.BackColor = theme.BarBack;
+        includeDeviceIdsCheckBox.ForeColor = theme.MutedText;
+        _detailsStatusLabel.ForeColor = theme.MutedText;
 
         titleLabel.ForeColor = theme.TitleText;
         _subtitleLabel.ForeColor = theme.MutedText;
@@ -265,12 +280,90 @@ public partial class HardwareDetailsDialog : Form
         ApplyDialogButtonTheme(_closeBtn, theme.ButtonBack, theme.TitleText, theme.Border, theme.ButtonHover, theme.ButtonDown);
         ApplyDialogButtonTheme(copyAllBtn, theme.ButtonBack, theme.TitleText, theme.Border, theme.ButtonHover, theme.ButtonDown);
         ApplyDialogButtonTheme(_copyBtn, theme.ButtonBack, theme.TitleText, theme.Border, theme.ButtonHover, theme.ButtonDown);
+        ApplyDialogButtonTheme(_refreshDetailsBtn, theme.ButtonBack, theme.TitleText, theme.Border, theme.ButtonHover, theme.ButtonDown);
         ApplyMenuButtonTheme(_detailsMenuBtn, theme.TitleText, theme.ButtonHover, theme.ButtonDown);
         ApplyMenuButtonTheme(_sensorsMenuBtn, theme.TitleText, theme.ButtonHover, theme.ButtonDown);
         ApplyMenuButtonTheme(minimizeBtn, theme.TitleText, theme.ButtonHover, theme.ButtonDown);
         ApplyMenuButtonTheme(closeTopBtn, theme.TitleText, Color.FromArgb(220, 38, 38), Color.DarkRed);
 
         ShowPage(_showingSensors);
+    }
+
+    private bool CanPollLiveSensors => _hasSensors && _showingSensors && Visible &&
+        WindowState != FormWindowState.Minimized &&
+        (_shouldStopLiveUpdates == null || !_shouldStopLiveUpdates());
+
+    private void UpdateLiveTimer(bool immediate = true)
+    {
+        if (_liveTimer == null || IsDisposed || !IsHandleCreated)
+            return;
+
+        if (CanPollLiveSensors)
+        {
+            if (!_liveTimer.Enabled)
+            {
+                if (immediate)
+                    _ = RunInitialLiveSensorUpdateAsync();
+                _liveTimer.Start();
+            }
+        }
+        else
+        {
+            _liveTimer.Stop();
+        }
+    }
+
+    private async void _refreshDetailsBtn_Click(object sender, EventArgs e)
+    {
+        await RefreshDetailsAsync();
+    }
+
+    internal async Task RefreshDetailsAsync()
+    {
+        await RefreshDetailsAsync(_detailsTextFactory);
+    }
+
+    internal async Task RefreshDetailsAsync(Func<Task<string>> detailsTextFactory)
+    {
+        if (_detailsUpdateBusy || detailsTextFactory == null || IsDisposed || !Visible ||
+            WindowState == FormWindowState.Minimized)
+            return;
+
+        _detailsUpdateBusy = true;
+        _refreshDetailsBtn.Enabled = false;
+        _detailsStatusLabel.Text = "Refreshing…";
+        try
+        {
+            string refreshed = await detailsTextFactory();
+            if (IsDisposed || !_detailsBox.IsHandleCreated)
+                return;
+            if (refreshed == null)
+            {
+                _initialDetailsPending = false;
+                _detailsStatusLabel.Text = "Refresh unavailable; showing previous report.";
+                return;
+            }
+            _detailsBox.Text = string.IsNullOrWhiteSpace(refreshed) ? "No information available." : refreshed;
+            ClearSelection(_detailsBox);
+            _detailsRefreshSucceeded = true;
+            _initialDetailsPending = false;
+            _detailsStatusLabel.Text = "Updated";
+        }
+        catch (Exception ex)
+        {
+            Debug.WriteLine("HardwareDetailsDialog details refresh failed: " + ex);
+            if (!IsDisposed)
+            {
+                _initialDetailsPending = false;
+                _detailsStatusLabel.Text = "Refresh failed; showing previous report.";
+            }
+        }
+        finally
+        {
+            _detailsUpdateBusy = false;
+            if (!IsDisposed)
+                _refreshDetailsBtn.Enabled = _detailsTextFactory != null && !_initialDetailsPending;
+        }
     }
 
     private static void ApplyDialogButtonTheme(Button button, Color back, Color text, Color border, Color hover, Color down)
@@ -312,10 +405,35 @@ public partial class HardwareDetailsDialog : Form
             return;
         }
 
+        if (_detailsRefreshSucceeded)
+            return;
+
         _detailsBox.Text = string.IsNullOrWhiteSpace(detailsText)
             ? "No information available."
             : detailsText;
         ClearSelection(_detailsBox);
+        _initialDetailsPending = false;
+        _detailsRefreshSucceeded = false;
+        _refreshDetailsBtn.Enabled = _detailsTextFactory != null && !_detailsUpdateBusy;
+        _detailsStatusLabel.Text = string.Empty;
+    }
+
+    public void SetDetailsTextFactory(Func<Task<string>> detailsTextFactory)
+    {
+        if (IsDisposed)
+            return;
+        if (InvokeRequired)
+        {
+            try { BeginInvoke((Action<Func<Task<string>>>)SetDetailsTextFactory, detailsTextFactory); }
+            catch (InvalidOperationException) { }
+            return;
+        }
+        _detailsTextFactory = detailsTextFactory;
+        _initialDetailsPending = detailsTextFactory != null;
+        _detailsRefreshSucceeded = false;
+        _refreshDetailsBtn.Visible = detailsTextFactory != null;
+        _refreshDetailsBtn.Enabled = detailsTextFactory != null && !_initialDetailsPending;
+        _detailsStatusLabel.Text = _initialDetailsPending ? "Loading details…" : string.Empty;
     }
 
     public void SetLiveTextFactory(Func<Task<string>> liveTextFactory)
@@ -343,20 +461,29 @@ public partial class HardwareDetailsDialog : Form
         _sensorsMenuBtn.Enabled = true;
         _sensorsMenuBtn.ForeColor = _menuText;
 
-        if (Visible && !_liveTimer.Enabled)
-        {
-            _liveTimer.Start();
-            _ = RunInitialLiveSensorUpdateAsync();
-        }
+        UpdateLiveTimer();
     }
 
-    private async Task UpdateLiveSensorsAsync()
+    private async Task UpdateLiveSensorsAsync(bool force = false)
     {
         // Guard against re-entrancy, missing sensors, or disposed dialog.
-        if (_liveUpdateBusy || !_hasSensors || IsDisposed || !Visible ||
+        if (_liveUpdateBusy)
+        {
+            if (force && _liveUpdateFinished != null)
+            {
+                await _liveUpdateFinished.Task;
+                await UpdateLiveSensorsAsync(force: true);
+            }
+            return;
+        }
+
+        if (!_hasSensors || IsDisposed || !Visible ||
             WindowState == FormWindowState.Minimized ||
+            (!force && !_showingSensors) ||
             (_shouldStopLiveUpdates != null && _shouldStopLiveUpdates())) return;
         _liveUpdateBusy = true;
+        var updateFinished = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _liveUpdateFinished = updateFinished;
 
         bool redrawDisabled = false;
         try
@@ -407,7 +534,38 @@ public partial class HardwareDetailsDialog : Form
             }
 
             _liveUpdateBusy = false;
+            _liveUpdateFinished = null;
+            updateFinished.TrySetResult(true);
         }
+    }
+
+    private string FilterDeviceIdentifiers(string text)
+    {
+        if (includeDeviceIdsCheckBox.Checked || string.IsNullOrEmpty(text))
+            return text;
+
+        var filtered = new System.Text.StringBuilder();
+        using (var reader = new System.IO.StringReader(text))
+        {
+            string line;
+            while ((line = reader.ReadLine()) != null)
+            {
+                string key = line.TrimStart();
+                int separator = key.IndexOf(':');
+                if (separator >= 0)
+                    key = key.Substring(0, separator).Trim();
+                if (key.Equals("Serial", StringComparison.OrdinalIgnoreCase) ||
+                    key.Equals("Processor ID", StringComparison.OrdinalIgnoreCase) ||
+                    key.Equals("PNP ID", StringComparison.OrdinalIgnoreCase) ||
+                    key.Equals("PNP Device ID", StringComparison.OrdinalIgnoreCase) ||
+                    key.Equals("Identifier", StringComparison.OrdinalIgnoreCase) ||
+                    key.Equals("Device ID", StringComparison.OrdinalIgnoreCase) ||
+                    key.Equals("Instance", StringComparison.OrdinalIgnoreCase))
+                    continue;
+                filtered.AppendLine(line);
+            }
+        }
+        return filtered.ToString().TrimEnd('\r', '\n');
     }
 
     private void AttachDragEvents()

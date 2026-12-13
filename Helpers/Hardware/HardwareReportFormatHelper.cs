@@ -123,7 +123,7 @@ namespace TrayTemps
             return $"{text} {unit}";
         }
 
-        internal static string SizeHuman(object bytesObj)
+        internal static string SizeHuman(object bytesObj, bool useBinaryUnitLabels = false)
         {
             try
             {
@@ -135,7 +135,9 @@ namespace TrayTemps
                 if (bytes <= 0)
                     return "0 B";
 
-                string[] suffixes = { "B", "KB", "MB", "GB", "TB" };
+                string[] suffixes = useBinaryUnitLabels
+                    ? new[] { "B", "KiB", "MiB", "GiB", "TiB" }
+                    : new[] { "B", "KB", "MB", "GB", "TB" };
                 int index = 0;
 
                 while (bytes >= 1024 && index < suffixes.Length - 1)
@@ -238,8 +240,23 @@ namespace TrayTemps
                 case 26:
                     return "DDR4";
 
+                case 27:
+                    return "LPDDR";
+
+                case 28:
+                    return "LPDDR2";
+
+                case 29:
+                    return "LPDDR3";
+
+                case 30:
+                    return "LPDDR4";
+
                 case 34:
                     return "DDR5";
+
+                case 35:
+                    return "LPDDR5";
 
                 default:
                     return type == 0 ? "Unknown" : $"Unknown ({type})";
@@ -250,13 +267,14 @@ namespace TrayTemps
         {
             if (capacities == null || capacities.Count == 0) return "";
 
-            var stickGroups = capacities.GroupBy(c => c / (1024 * 1024 * 1024))
-                                        .Select(g => new { CapacityGB = g.Key, Count = g.Count() })
-                                        .OrderByDescending(g => g.CapacityGB);
-
-            string config = string.Join(" + ", stickGroups.Select(g => $"{g.Count}x{g.CapacityGB}GB"));
+            var stickGroups = capacities.GroupBy(capacity => capacity).OrderByDescending(group => group.Key);
+            string config = string.Join(" + ", stickGroups.Select(group => $"{group.Count()}×{FormatRamCapacity(group.Key)}"));
             return $"({config})";
         }
+
+        internal static string FormatRamCapacity(long bytes) =>
+            bytes >= 1024L * 1024 * 1024 ? $"{bytes / (1024d * 1024 * 1024):0.##} GiB" :
+            $"{bytes / (1024d * 1024):0.##} MiB";
 
         internal static string FormatSmartLifeInfo(float remainingPercent, float? usedPercent)
         {
@@ -368,6 +386,9 @@ namespace TrayTemps
         }
 
         internal static string FormatStorageSensorValue(ISensor sensor, IEnumerable<ISensor> driveSensors)
+            => sensor == null ? "N/A" : FormatSensorValue(sensor.SensorType, GetStorageSensorDisplayReading(sensor, driveSensors));
+
+        internal static float? GetStorageSensorDisplayReading(ISensor sensor, IEnumerable<ISensor> driveSensors)
         {
             if (IsLhmNvmePercentageUsedSensor(sensor) &&
                 !HasUnavailableLhmNvmeHealthSensors(driveSensors) &&
@@ -378,10 +399,10 @@ namespace TrayTemps
                 float used = 100 - sensor.Value.Value;
 
                 if (!float.IsNaN(used) && !float.IsInfinity(used) && used >= 0 && used <= 100)
-                    return $"{used:0.0} %";
+                    return used;
             }
 
-            return FormatSensorValue(sensor);
+            return sensor.Value;
         }
 
         internal static IEnumerable<ISensor> DistinctSensors(IEnumerable<ISensor> sensors)
@@ -428,9 +449,11 @@ namespace TrayTemps
             return 10;
         }
 
-        internal static string FormatSensorValue(ISensor sensor)
+        internal static string FormatSensorValue(ISensor sensor) =>
+            sensor == null ? "N/A" : FormatSensorValue(sensor.SensorType, sensor.Value);
+
+        internal static string FormatSensorValue(SensorType type, float? reading)
         {
-            float? reading = sensor?.Value;
             if (!reading.HasValue)
                 return "N/A";
 
@@ -438,7 +461,7 @@ namespace TrayTemps
             if (float.IsNaN(value) || float.IsInfinity(value))
                 return "N/A";
 
-            switch (sensor.SensorType)
+            switch (type)
             {
                 case SensorType.Temperature:
                     return $"{value:0.0} °C";

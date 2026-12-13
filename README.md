@@ -1,6 +1,6 @@
 # TrayTemps
 
-**Version 2.5.1.2** · [Changelog](CHANGELOG.md)
+**Version 2.5.1.3** · [Changelog](CHANGELOG.md)
 
 TrayTemps is a lightweight Windows utility for monitoring **CPU and GPU temperatures in the system tray**. Its main window shows temperatures, system load and hardware details, with an optional on-screen display (OSD), FPS counter and game FPS limiter.
 
@@ -25,7 +25,7 @@ TrayTemps is a lightweight Windows utility for monitoring **CPU and GPU temperat
 
 1. Download `TrayTemps.exe` from the [Releases page](https://github.com/nmd-113/Tray-Temps/releases) and run it. No installation is required.
 2. Open **Settings** to choose sensors, tray icons, colors and the update interval.
-3. Enable **OSD** and open its gear button to choose metrics, appearance and layout. The **General** tab contains presets, game detection and the OSD hotkey. OSD is off by default.
+3. Enable **OSD** and open its gear button to choose metrics, appearance and layout. The **General** tab contains presets, game detection, OSD process exclusions and the OSD hotkey. OSD is off by default.
 4. Enable **FPS limiter** to access its gear button and configure caps and profiles. The limiter is off by default.
 
 ## On-screen display
@@ -56,11 +56,15 @@ Under **General → OSD Presets**, choose **Classic stack**, **Horizontal dashbo
 
 **Spectrum stack** combines colored labels, a clock, CPU/GPU groups, RAM/VRAM, separate FPS/average and 1% Low/frametime groups, and a 160 × 30 frametime graph in a single column over translucent black. Its FPS refresh interval is the minimum **0.25 seconds**.
 
-Fresh settings start with CPU/GPU temperatures selected, white 10 pt labels and values, and OSD off. Presets preserve the current OSD enable state, shortcut and game detection preference. With OSD enabled, layout changes preview live. Click **Save** to apply changes or close the dialog to discard them.
+Fresh settings start with CPU/GPU temperatures selected, white 10 pt labels and values, and OSD off. Presets preserve the current OSD enable state, shortcut, game detection preference and excluded processes. With OSD enabled, layout changes preview live. Click **Save** to apply changes or close the dialog to discard them.
 
 Enable **Auto-detect games and show OSD only in games** to hide the OSD outside recognized foreground games and other graphics apps. Some desktop apps may qualify, including apps Windows prevents TrayTemps from inspecting. The OSD remains available for preview in settings. True exclusive fullscreen can hide the desktop OSD, so use borderless mode if you need it.
 
+Use **General → Excluded processes** to keep specific apps from triggering automatic OSD visibility. Enter exact process names, with or without `.exe`, separated by commas, semicolons or new lines. Matching ignores case. The FPS limiter has its own exclusion list.
+
 ### FPS statistics and frametime
+
+If FPS stays unavailable while a game is rendering, Windows may have denied permission to start its ETW session. Run TrayTemps as administrator or use a Windows account already authorized for ETW through Performance Log Users. The game itself can run with its normal permissions.
 
 Set **FPS refresh** independently from the hardware update interval, from **0.25 to 10 seconds**. This controls numeric frame-metric updates. The frametime graph scrolls independently, targeting about 30 updates per second while visible; history recording can also sample more frequently without changing the selected numeric interval.
 
@@ -100,6 +104,8 @@ TrayTemps uses [LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/Li
 
 The official PawnIO installer is embedded and runs only after user confirmation. If PawnIO is unavailable or installation is declined, monitoring continues with the sensors and Windows/WMI information that remain accessible.
 
+Open a component in **Components Info** for its hardware report and available live sensors. **Refresh** updates the report from the bottom action bar. **Copy Details**, **Copy Sensors** and **Copy All** omit device identifiers by default. Check **Include device IDs** if you need them in the copied text.
+
 Low-level hardware tools can trigger antivirus heuristics. TrayTemps does not disable antivirus protection, add exclusions, bypass UAC or silently install drivers. Download it from the official release page.
 
 ## Settings and uninstall
@@ -110,7 +116,7 @@ Full uninstall removes the verified installed executable, startup task, desktop 
 
 ## Screenshots
 
-Captured from TrayTemps 2.5.1.2 with example hardware, readings, and game profiles.
+These screenshots show TrayTemps 2.5.1.2 with example hardware, readings and game profiles. Version 2.5.1.3 adds **Excluded processes** to OSD General and updates the hardware details dialog.
 
 ### Main Window and Settings
 

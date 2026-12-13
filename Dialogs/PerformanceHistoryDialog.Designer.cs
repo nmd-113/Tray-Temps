@@ -147,7 +147,6 @@ namespace TrayTemps
             // range
             //
             this.range.Anchor = ((System.Windows.Forms.AnchorStyles)((System.Windows.Forms.AnchorStyles.Left | System.Windows.Forms.AnchorStyles.Right)));
-            this.range.AutoSize = true;
             this.range.DropDownStyle = System.Windows.Forms.ComboBoxStyle.DropDownList;
             this.range.Items.AddRange(new object[] {
             "1 minute",
@@ -280,7 +279,6 @@ namespace TrayTemps
             //
             // viewTimer
             //
-            this.viewTimer.Interval = 100;
             this.viewTimer.Tick += new System.EventHandler(this.ViewTimer_Tick);
             //
             // PerformanceHistoryDialog
@@ -296,11 +294,12 @@ namespace TrayTemps
             this.Name = "PerformanceHistoryDialog";
             this.Padding = new System.Windows.Forms.Padding(1);
             this.ShowInTaskbar = false;
-            this.StartPosition = System.Windows.Forms.FormStartPosition.CenterParent;
+            this.StartPosition = System.Windows.Forms.FormStartPosition.CenterScreen;
             this.Text = "Performance history";
             this.root.ResumeLayout(false);
             this.titleBar.ResumeLayout(false);
             this.header.ResumeLayout(false);
+            this.header.PerformLayout();
             this.content.ResumeLayout(false);
             this.content.PerformLayout();
             this.plots.ResumeLayout(false);

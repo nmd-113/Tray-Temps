@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
+using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Text;
 using System.IO;
@@ -23,7 +24,7 @@ namespace TrayTemps
         private static readonly PrivateFontCollection ExtraBoldFontCollection = new PrivateFontCollection();
         private static readonly List<IntPtr> FontMemory = new List<IntPtr>();
         private static readonly List<IntPtr> FontResourceHandles = new List<IntPtr>();
-        private static bool _initialized;
+        private static volatile bool _initialized;
 
         public static FontFamily Regular { get; private set; }
         public static FontFamily ExtraBold { get; private set; }
@@ -51,8 +52,8 @@ namespace TrayTemps
                 if (_initialized)
                     return;
 
-                Regular = LoadFontFamily(RegularFontCollection, RegularResourceName, RegularFamilyName);
-                ExtraBold = LoadFontFamily(ExtraBoldFontCollection, ExtraBoldResourceName, ExtraBoldFamilyName);
+                Regular = LoadFontFamilyOrFallback(RegularFontCollection, RegularResourceName, RegularFamilyName);
+                ExtraBold = LoadFontFamilyOrFallback(ExtraBoldFontCollection, ExtraBoldResourceName, ExtraBoldFamilyName);
 
                 AppDomain.CurrentDomain.ProcessExit += (s, e) => ReleaseFontMemory();
                 AppDomain.CurrentDomain.DomainUnload += (s, e) => ReleaseFontMemory();
@@ -88,12 +89,7 @@ namespace TrayTemps
                 return;
 
             Initialize();
-            // Safely replace the ToolStrip font and dispose the previous font if it is not shared.
-            Font oldFont = toolStrip.Font;
-            Font newFont = CreateReplacementFont(oldFont, false);
-            toolStrip.Font = newFont;
-            if (oldFont != null && !ReferenceEquals(oldFont, newFont) && !ReferenceEquals(oldFont, toolStrip.Parent?.Font))
-                oldFont.Dispose();
+            ApplyFont(toolStrip);
 
             foreach (ToolStripItem item in toolStrip.Items)
                 ApplyTo(item);
@@ -104,12 +100,13 @@ namespace TrayTemps
             if (item == null)
                 return;
 
-            // Safely replace the ToolStripItem font and dispose the previous font if it is not shared.
-            Font oldFont = item.Font;
-            Font newFont = CreateReplacementFont(oldFont, false);
-            item.Font = newFont;
-            if (oldFont != null && !ReferenceEquals(oldFont, newFont) && !ReferenceEquals(oldFont, item.Owner?.Font))
-                oldFont.Dispose();
+            Font source = item.Font;
+            if (!ReferenceEquals(source, item.Owner?.Font))
+            {
+                Font replacement = CreateUiFont(source);
+                item.Disposed += (sender, args) => replacement.Dispose();
+                item.Font = replacement;
+            }
 
             if (item is ToolStripDropDownItem dropDownItem)
             {
@@ -126,41 +123,32 @@ namespace TrayTemps
 
         private static void ApplyFont(Control control)
         {
-            if (control == null) return;
+            if (IsSystemSpecialCase(control)) return;
 
-            bool preserveSystemFont = IsSystemSpecialCase(control);
-            // Capture the old font, assign the replacement, then dispose the old font if it is safe to do so.
-            Font oldFont = control.Font;
+            Font source = control.Font;
             bool forceExtraBold = string.Equals(
                 control.Tag as string,
                 ExtraBoldFontTag,
                 StringComparison.Ordinal);
-            Font newFont = CreateReplacementFont(oldFont, preserveSystemFont, forceExtraBold);
-            control.Font = newFont;
-            if (!preserveSystemFont && oldFont != null && !ReferenceEquals(oldFont, newFont) && !ReferenceEquals(oldFont, control.Parent?.Font))
-                oldFont.Dispose();
+            if (!forceExtraBold && ReferenceEquals(source, control.Parent?.Font)) return;
+
+            Font replacement = CreateUiFont(source, forceExtraBold);
+            control.Disposed += (sender, args) => replacement.Dispose();
+            control.Font = replacement;
         }
 
-        internal static Font CreateUiFont(Font source)
+        internal static Font CreateUiFont(Font source, bool forceExtraBold = false)
         {
             Initialize();
-            return CreateReplacementFont(source, false);
-        }
-
-        private static Font CreateReplacementFont(Font source, bool preserveSystemFont, bool forceExtraBold = false)
-        {
-            if (source == null || source.FontFamily == null)
-                return source;
-
-            if (preserveSystemFont)
-                return source;
-
+            source = source ?? SystemFonts.DefaultFont;
             bool useExtraBold = forceExtraBold ||
-                source.Style.HasFlag(FontStyle.Bold) ||
-                string.Equals(source.FontFamily.Name, ExtraBold.Name, StringComparison.OrdinalIgnoreCase) ||
-                string.Equals(source.FontFamily.Name, "JetBrains Mono ExtraBold", StringComparison.OrdinalIgnoreCase);
+                source.Bold ||
+                string.Equals(source.Name, ExtraBoldFamilyName, StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(source.Name, "JetBrains Mono ExtraBold", StringComparison.OrdinalIgnoreCase);
             FontFamily family = useExtraBold ? ExtraBold : Regular;
             FontStyle style = source.Style & ~FontStyle.Bold;
+            if (!family.IsStyleAvailable(style))
+                style = FontStyle.Regular;
 
             return new Font(
                 family,
@@ -169,6 +157,21 @@ namespace TrayTemps
                 source.Unit,
                 source.GdiCharSet,
                 source.GdiVerticalFont);
+        }
+
+        private static FontFamily LoadFontFamilyOrFallback(
+            PrivateFontCollection fontCollection, string resourceName, string expectedFamilyName)
+        {
+            try
+            {
+                return LoadFontFamily(fontCollection, resourceName, expectedFamilyName);
+            }
+            catch (Exception ex) when (ex is IOException || ex is ArgumentException ||
+                ex is InvalidOperationException || ex is ExternalException)
+            {
+                Debug.WriteLine("Using fallback font for " + resourceName + ": " + ex.Message);
+                return FontFamily.GenericMonospace;
+            }
         }
 
         private static bool IsSystemSpecialCase(Control control)
@@ -208,13 +211,22 @@ namespace TrayTemps
                 {
                     int read = stream.Read(fontData, offset, fontData.Length - offset);
                     if (read == 0)
-                        break;
+                        throw new EndOfStreamException("Incomplete font resource: " + resourceName);
                     offset += read;
                 }
 
                 IntPtr fontPointer = Marshal.AllocCoTaskMem(fontData.Length);
-                Marshal.Copy(fontData, 0, fontPointer, fontData.Length);
-                fontCollection.AddMemoryFont(fontPointer, fontData.Length);
+                try
+                {
+                    Marshal.Copy(fontData, 0, fontPointer, fontData.Length);
+                    fontCollection.AddMemoryFont(fontPointer, fontData.Length);
+                }
+                catch
+                {
+                    Marshal.FreeCoTaskMem(fontPointer);
+                    throw;
+                }
+                FontMemory.Add(fontPointer);
 
                 uint fontCount = 0;
                 IntPtr fontResourceHandle = AddFontMemResourceEx(
@@ -225,8 +237,6 @@ namespace TrayTemps
 
                 if (fontResourceHandle != IntPtr.Zero)
                     FontResourceHandles.Add(fontResourceHandle);
-
-                FontMemory.Add(fontPointer);
 
                 FontFamily selectedFamily = null;
                 FontFamily[] families = fontCollection.Families;
@@ -255,6 +265,14 @@ namespace TrayTemps
         {
             lock (SyncRoot)
             {
+                if (!_initialized)
+                    return;
+                _initialized = false;
+                Regular?.Dispose();
+                ExtraBold?.Dispose();
+                RegularFontCollection.Dispose();
+                ExtraBoldFontCollection.Dispose();
+
                 foreach (IntPtr handle in FontResourceHandles)
                 {
                     if (handle != IntPtr.Zero)
@@ -270,8 +288,6 @@ namespace TrayTemps
                 }
 
                 FontMemory.Clear();
-                RegularFontCollection.Dispose();
-                ExtraBoldFontCollection.Dispose();
             }
         }
     }

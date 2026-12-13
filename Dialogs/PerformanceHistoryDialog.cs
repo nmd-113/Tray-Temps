@@ -62,10 +62,13 @@ namespace TrayTemps
         {
             _host = host;
             EmbeddedFonts.ApplyTo(this);
+            range.Height = range.PreferredHeight;
             _loading = true;
             recording.Checked = host.HistoryPreferences.RecordingEnabled;
             range.SelectedIndex = Array.IndexOf(new[] { 1, 5, 10, 30 }, host.HistoryPreferences.Minutes);
             Size = new Size(host.HistoryPreferences.WindowWidth, host.HistoryPreferences.WindowHeight);
+            StartPosition = FormStartPosition.Manual;
+            CenterInWorkingArea(Screen.FromControl(host).WorkingArea);
             Icon = host.Icon;
             _loading = false;
             host.ThemeChanged += ThemeChanged;
@@ -93,13 +96,20 @@ namespace TrayTemps
             { graph.BackColor = theme.SurfaceBack; graph.ForeColor = theme.Text; }
             RefreshGraphs();
         }
-        protected override void OnShown(EventArgs e)
+        protected override void OnLoad(EventArgs e)
         {
-            base.OnShown(e);
-            if (_host == null) return;
-            FitToWorkingArea(Screen.FromControl(this).WorkingArea);
+            base.OnLoad(e);
+            if (_host != null)
+                CenterInWorkingArea(Screen.FromControl(_host).WorkingArea);
             UpdateResizeGrip();
-            viewTimer.Start(); RefreshGraphs();
+            RefreshGraphs();
+        }
+        private void CenterInWorkingArea(Rectangle workingArea)
+        {
+            FitToWorkingArea(workingArea);
+            Location = new Point(
+                workingArea.Left + (workingArea.Width - Width) / 2,
+                workingArea.Top + (workingArea.Height - Height) / 2);
         }
         private void FitToWorkingArea(Rectangle area)
         {

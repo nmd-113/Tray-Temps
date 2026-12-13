@@ -1,4 +1,5 @@
 using System;
+using System.ComponentModel;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Threading;
@@ -8,10 +9,13 @@ namespace TrayTemps
     internal sealed class ForegroundFpsMonitor : IDisposable
     {
         private const uint ErrorSuccess = 0;
+        private const uint ErrorAccessDenied = 5;
+        private const uint ErrorNotEnoughMemory = 8;
         private const uint ErrorAlreadyExists = 183;
         private const uint ErrorInsufficientBuffer = 122;
         private const uint ErrorInvalidParameter = 87;
         private const uint ErrorNotSupported = 50;
+        private const uint ErrorWmiInstanceNotFound = 4201;
         private const uint EventControlCodeDisableProvider = 0;
         private const uint EventControlCodeEnableProvider = 1;
         private const uint EventTraceControlStop = 1;
@@ -102,6 +106,9 @@ namespace TrayTemps
         private int _fallbackLatestFps = -1;
         private long _fallbackLastPresentTimestamp;
         private long _lastFlushTimestamp;
+        private readonly object _traceControlLock = new object();
+        private int _flushPending;
+        private int _consumerExited;
         private bool _dxgKrnlFallbackEnabled;
         private bool _running;
         private bool _disposed;
@@ -109,6 +116,10 @@ namespace TrayTemps
         private FrameTimeHistory _frameTimes;
         private bool _calculateOnePercentLow;
         internal int TargetGeneration => Volatile.Read(ref _targetGeneration);
+        internal bool ConsumerExited => Volatile.Read(ref _consumerExited) != 0;
+        internal uint StartupErrorCode { get; private set; }
+        internal string StartupFailure { get; private set; }
+        internal bool StartupAccessDenied => StartupErrorCode == ErrorAccessDenied;
 
         private sealed class FrameTimeHistory
         {
@@ -179,12 +190,16 @@ namespace TrayTemps
 
         internal bool Start()
         {
-            if (_disposed || _running || Volatile.Read(ref _stopCleanupDeferred) != 0 ||
-                IntPtr.Size != 8 ||
+            if (_disposed || _running || Volatile.Read(ref _stopCleanupDeferred) != 0)
+                return _running;
+
+            StartupErrorCode = ErrorSuccess;
+            StartupFailure = null;
+            if (IntPtr.Size != 8 ||
                 Marshal.SizeOf(typeof(EventTraceProperties)) != EventTracePropertiesSizeX64 ||
                 Marshal.SizeOf(typeof(EventTraceLogFile)) != EventTraceLogFileSizeX64)
             {
-                return _running;
+                return FailStart("Unsupported ETW process architecture or structure layout.");
             }
 
             try
@@ -195,19 +210,18 @@ namespace TrayTemps
                 _sessionGuid = Guid.NewGuid();
 
                 if (!CreatePropertiesBuffer(_sessionGuid))
-                    return false;
+                    return FailStart("Could not allocate ETW session properties.");
 
-                if (!StartSession())
-                    return FailStart();
+                uint status = StartSession();
+                if (status != ErrorSuccess)
+                    return FailStart("StartTraceW", status);
 
-                if (!EnablePresentProvider(
-                        DxgiProviderGuid,
-                        DxgiPresentStartEventId,
-                        DxgiPresentMultiplaneOverlayStartEventId) ||
-                    !EnablePresentProvider(D3d9ProviderGuid, D3d9PresentStartEventId))
-                {
-                    return FailStart();
-                }
+                status = EnablePresentProvider(DxgiProviderGuid, DxgiPresentStartEventId, DxgiPresentMultiplaneOverlayStartEventId);
+                if (status != ErrorSuccess)
+                    return FailStart("EnableTraceEx2 (DXGI)", status);
+                status = EnablePresentProvider(D3d9ProviderGuid, D3d9PresentStartEventId);
+                if (status != ErrorSuccess)
+                    return FailStart("EnableTraceEx2 (D3D9)", status);
 
                 _eventRecordCallback = OnEventRecord;
                 var logFile = new EventTraceLogFile
@@ -221,7 +235,7 @@ namespace TrayTemps
 
                 _consumerHandle = OpenTraceW(ref logFile);
                 if (_consumerHandle == InvalidProcessTraceHandle)
-                    return FailStart();
+                    return FailStart("OpenTraceW", unchecked((uint)Marshal.GetLastWin32Error()));
 
                 _dxgKrnlFallbackEnabled = EnableDxgKrnlFallbackProvider(out _);
 
@@ -230,47 +244,55 @@ namespace TrayTemps
                     IsBackground = true,
                     Name = "TrayTemps FPS ETW"
                 };
+                Volatile.Write(ref _consumerExited, 0);
                 consumerThread.Start();
                 _consumerThread = consumerThread;
                 Volatile.Write(ref _lastFlushTimestamp, 0L);
                 _running = true;
                 return true;
             }
-            catch
+            catch (Exception ex)
             {
-                return FailStart();
+                return FailStart(ex.GetType().Name + ": " + ex.Message);
             }
         }
 
-        private bool StartSession()
+        private uint StartSession()
         {
             uint status = StartTraceW(out _sessionHandle, _sessionName, _propertiesBuffer);
             if (status == ErrorSuccess)
-                return true;
+                return status;
 
             _sessionHandle = 0;
             if (status != ErrorAlreadyExists)
-                return false;
+                return status;
 
-            ControlTraceW(0, _sessionName, _propertiesBuffer, EventTraceControlStop);
+            uint stopStatus = ControlTraceW(0, _sessionName, _propertiesBuffer, EventTraceControlStop);
+            if (stopStatus != ErrorSuccess && stopStatus != ErrorWmiInstanceNotFound)
+                return stopStatus;
 
             string sessionName = _sessionName;
             ReleasePropertiesBuffer();
             _sessionName = sessionName;
             _sessionGuid = Guid.NewGuid();
             if (!CreatePropertiesBuffer(_sessionGuid))
-                return false;
+                return ErrorNotEnoughMemory;
 
             status = StartTraceW(out _sessionHandle, _sessionName, _propertiesBuffer);
             if (status == ErrorSuccess)
-                return true;
+                return status;
 
             _sessionHandle = 0;
-            return false;
+            return status;
         }
 
-        private bool FailStart()
+        private bool FailStart(string operation, uint status = ErrorSuccess)
         {
+            StartupErrorCode = status;
+            StartupFailure = status == ErrorSuccess ? operation :
+                operation + " failed (" + status + "): " + new Win32Exception(unchecked((int)status)).Message;
+            Trace.WriteLine("ForegroundFpsMonitor: " + StartupFailure);
+
             ulong consumerHandle = _consumerHandle;
             _consumerHandle = InvalidProcessTraceHandle;
             if (consumerHandle != InvalidProcessTraceHandle)
@@ -390,7 +412,8 @@ namespace TrayTemps
 
         internal void FlushIfNeeded(int intervalMilliseconds)
         {
-            if (!_running || _sessionHandle == 0 || intervalMilliseconds <= 0)
+            if (!_running || ConsumerExited || _sessionHandle == 0 || intervalMilliseconds <= 0 ||
+                Volatile.Read(ref _targetProcessId) == 0)
                 return;
 
             QueryPerformanceCounter(out long now);
@@ -400,14 +423,28 @@ namespace TrayTemps
             if (previous > 0 && now >= previous && now - previous < intervalTicks)
                 return;
 
-            if (Interlocked.CompareExchange(ref _lastFlushTimestamp, now, previous) != previous)
+            if (Interlocked.Exchange(ref _flushPending, 1) != 0)
                 return;
 
-            ControlTraceW(
-                _sessionHandle,
-                _sessionName,
-                _propertiesBuffer,
-                EventTraceControlFlush);
+            Volatile.Write(ref _lastFlushTimestamp, now);
+            Guid sessionGuid = _sessionGuid;
+            if (!ThreadPool.QueueUserWorkItem(_ =>
+            {
+                try
+                {
+                    lock (_traceControlLock)
+                    {
+                        if (_sessionHandle != 0 && _sessionGuid == sessionGuid &&
+                            Volatile.Read(ref _targetProcessId) != 0)
+                            ControlTraceW(_sessionHandle, null, _propertiesBuffer, EventTraceControlFlush);
+                    }
+                }
+                finally
+                {
+                    Volatile.Write(ref _flushPending, 0);
+                }
+            }))
+                Volatile.Write(ref _flushPending, 0);
         }
 
         public void Dispose()
@@ -528,7 +565,7 @@ namespace TrayTemps
             return true;
         }
 
-        private unsafe bool EnablePresentProvider(
+        private unsafe uint EnablePresentProvider(
             Guid providerGuid,
             ushort eventId,
             ushort additionalEventId = 0)
@@ -580,7 +617,7 @@ namespace TrayTemps
                     IntPtr.Zero);
             }
 
-            return status == ErrorSuccess;
+            return status;
         }
 
         private unsafe bool EnableDxgKrnlFallbackProvider(out uint status)
@@ -629,9 +666,20 @@ namespace TrayTemps
 
         private void ConsumeEvents()
         {
-            ulong handle = _consumerHandle;
-            if (handle != InvalidProcessTraceHandle)
-                ProcessTrace(ref handle, 1, IntPtr.Zero, IntPtr.Zero);
+            try
+            {
+                ulong handle = _consumerHandle;
+                if (handle != InvalidProcessTraceHandle)
+                {
+                    uint status = ProcessTrace(ref handle, 1, IntPtr.Zero, IntPtr.Zero);
+                    if (status != ErrorSuccess)
+                        Trace.WriteLine("ForegroundFpsMonitor: ProcessTrace ended with status " + status + ".");
+                }
+            }
+            finally
+            {
+                Volatile.Write(ref _consumerExited, 1);
+            }
         }
 
         private unsafe void OnEventRecord(IntPtr eventRecord)
@@ -1362,15 +1410,16 @@ namespace TrayTemps
 
         private void StopSession()
         {
-            if (_sessionHandle == 0)
-                return;
+            lock (_traceControlLock)
+            {
+                if (_sessionHandle == 0)
+                    return;
 
-            ControlTraceW(
-                _sessionHandle,
-                _sessionName,
-                _propertiesBuffer,
-                EventTraceControlStop);
-            _sessionHandle = 0;
+                uint status = ControlTraceW(_sessionHandle, null, _propertiesBuffer, EventTraceControlStop);
+                if (status != ErrorSuccess)
+                    Trace.WriteLine("ForegroundFpsMonitor: stopping ETW session returned status " + status + ".");
+                _sessionHandle = 0;
+            }
         }
 
         private void ReleasePropertiesBuffer()
@@ -1575,7 +1624,7 @@ namespace TrayTemps
             uint timeout,
             ref EnableTraceParameters enableParameters);
 
-        [DllImport("advapi32.dll", CharSet = CharSet.Unicode)]
+        [DllImport("advapi32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
         private static extern ulong OpenTraceW(ref EventTraceLogFile logFile);
 
         [DllImport("advapi32.dll")]

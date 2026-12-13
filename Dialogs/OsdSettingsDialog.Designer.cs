@@ -25,11 +25,11 @@ namespace TrayTemps
         {
             this.components = new System.ComponentModel.Container();
             System.ComponentModel.ComponentResourceManager resources = new System.ComponentModel.ComponentResourceManager(typeof(OsdSettingsDialog));
-            System.Windows.Forms.DataGridViewCellStyle dataGridViewCellStyle6 = new System.Windows.Forms.DataGridViewCellStyle();
-            System.Windows.Forms.DataGridViewCellStyle dataGridViewCellStyle9 = new System.Windows.Forms.DataGridViewCellStyle();
-            System.Windows.Forms.DataGridViewCellStyle dataGridViewCellStyle10 = new System.Windows.Forms.DataGridViewCellStyle();
-            System.Windows.Forms.DataGridViewCellStyle dataGridViewCellStyle7 = new System.Windows.Forms.DataGridViewCellStyle();
-            System.Windows.Forms.DataGridViewCellStyle dataGridViewCellStyle8 = new System.Windows.Forms.DataGridViewCellStyle();
+            System.Windows.Forms.DataGridViewCellStyle dataGridViewCellStyle1 = new System.Windows.Forms.DataGridViewCellStyle();
+            System.Windows.Forms.DataGridViewCellStyle dataGridViewCellStyle4 = new System.Windows.Forms.DataGridViewCellStyle();
+            System.Windows.Forms.DataGridViewCellStyle dataGridViewCellStyle5 = new System.Windows.Forms.DataGridViewCellStyle();
+            System.Windows.Forms.DataGridViewCellStyle dataGridViewCellStyle2 = new System.Windows.Forms.DataGridViewCellStyle();
+            System.Windows.Forms.DataGridViewCellStyle dataGridViewCellStyle3 = new System.Windows.Forms.DataGridViewCellStyle();
             this.settingsToolTip = new System.Windows.Forms.ToolTip(this.components);
             this.metricLabelsInfoIcon = new System.Windows.Forms.Label();
             this.hotkeyValue = new System.Windows.Forms.TextBox();
@@ -45,6 +45,13 @@ namespace TrayTemps
             this.externalSpacingValue = new System.Windows.Forms.ComboBox();
             this.cornerRoundnessLabel = new System.Windows.Forms.Label();
             this.cornerRoundnessValue = new System.Windows.Forms.ComboBox();
+            this.gameOnlyOsd = new System.Windows.Forms.CheckBox();
+            this.excludedProcesses = new System.Windows.Forms.TextBox();
+            this.frameTimeGraphSizeLabel = new System.Windows.Forms.Label();
+            this.frameTimeGraphWidthValue = new System.Windows.Forms.ComboBox();
+            this.frameTimeGraphHeightValue = new System.Windows.Forms.ComboBox();
+            this.groupedValuesGapLabel = new System.Windows.Forms.Label();
+            this.groupedValuesGapPercent = new System.Windows.Forms.ComboBox();
             this.customLabelContextMenu = new System.Windows.Forms.ContextMenuStrip(this.components);
             this.labelUndo = new System.Windows.Forms.ToolStripMenuItem();
             this.labelEditSeparator = new System.Windows.Forms.ToolStripSeparator();
@@ -69,15 +76,18 @@ namespace TrayTemps
             this.pageTabs = new TrayTemps.BorderlessTabControl();
             this.presetsPage = new System.Windows.Forms.TabPage();
             this.presetsLayout = new System.Windows.Forms.TableLayoutPanel();
-            this.presetsSeparator = new System.Windows.Forms.Panel();
-            this.hotkeySeparator = new System.Windows.Forms.Panel();
-            this.gameOnlyOsd = new System.Windows.Forms.CheckBox();
             this.presetsTitle = new System.Windows.Forms.Label();
             this.presetsHelp = new System.Windows.Forms.Label();
             this.presetList = new System.Windows.Forms.ComboBox();
             this.loadEmbeddedPreset = new System.Windows.Forms.Button();
             this.loadPresetFile = new System.Windows.Forms.Button();
             this.savePresetFile = new System.Windows.Forms.Button();
+            this.presetsSeparator = new System.Windows.Forms.Panel();
+            this.excludedProcessesLabel = new System.Windows.Forms.Label();
+            this.hotkeySeparator = new System.Windows.Forms.Panel();
+            this.hotkeyCard = new System.Windows.Forms.TableLayoutPanel();
+            this.hotkeyLabel = new System.Windows.Forms.Label();
+            this.hotkeyEnabled = new System.Windows.Forms.CheckBox();
             this.metricsPage = new System.Windows.Forms.TabPage();
             this.metricsPageLayout = new System.Windows.Forms.TableLayoutPanel();
             this.metricsCard = new System.Windows.Forms.Panel();
@@ -93,9 +103,6 @@ namespace TrayTemps
             this.metricLabelEditor = new System.Windows.Forms.TextBox();
             this.metricRowImages = new System.Windows.Forms.ImageList(this.components);
             this.metricListHint = new System.Windows.Forms.Label();
-            this.hotkeyCard = new System.Windows.Forms.TableLayoutPanel();
-            this.hotkeyLabel = new System.Windows.Forms.Label();
-            this.hotkeyEnabled = new System.Windows.Forms.CheckBox();
             this.appearancePage = new System.Windows.Forms.TabPage();
             this.appearanceCard = new System.Windows.Forms.Panel();
             this.appearanceLayout = new System.Windows.Forms.TableLayoutPanel();
@@ -118,6 +125,7 @@ namespace TrayTemps
             this.layoutPageLayout = new System.Windows.Forms.TableLayoutPanel();
             this.layoutCard = new System.Windows.Forms.Panel();
             this.orderLabel = new System.Windows.Forms.Label();
+            this.displayOrderHintPanel = new System.Windows.Forms.Panel();
             this.displayOrderLabel = new System.Windows.Forms.Label();
             this.groupFieldsLayout = new System.Windows.Forms.TableLayoutPanel();
             this.positionLabel = new System.Windows.Forms.Label();
@@ -126,13 +134,6 @@ namespace TrayTemps
             this.spacingCard = new System.Windows.Forms.Panel();
             this.spacingTitle = new System.Windows.Forms.Label();
             this.spacingLayout = new System.Windows.Forms.TableLayoutPanel();
-            this.frameTimeGraphSizeLabel = new System.Windows.Forms.Label();
-            this.frameTimeGraphSizeLayout = new System.Windows.Forms.TableLayoutPanel();
-            this.frameTimeGraphWidthValue = new System.Windows.Forms.ComboBox();
-            this.frameTimeGraphSizeSeparator = new System.Windows.Forms.Label();
-            this.frameTimeGraphHeightValue = new System.Windows.Forms.ComboBox();
-            this.groupedValuesGapLabel = new System.Windows.Forms.Label();
-            this.groupedValuesGapPercent = new System.Windows.Forms.ComboBox();
             this.screenMarginLabel = new System.Windows.Forms.Label();
             this.screenMarginValue = new System.Windows.Forms.ComboBox();
             this.rowsGapHeader = new System.Windows.Forms.Label();
@@ -140,6 +141,8 @@ namespace TrayTemps
             this.columnsGapHeader = new System.Windows.Forms.Label();
             this.columnsSpacing = new System.Windows.Forms.ComboBox();
             this.fpsRefreshIntervalLabel = new System.Windows.Forms.Label();
+            this.frameTimeGraphSizeLayout = new System.Windows.Forms.TableLayoutPanel();
+            this.frameTimeGraphSizeSeparator = new System.Windows.Forms.Label();
             this.bottomBar = new System.Windows.Forms.Panel();
             this.saveBtn = new System.Windows.Forms.Button();
             this.titleBar = new System.Windows.Forms.Panel();
@@ -161,12 +164,12 @@ namespace TrayTemps
             this.pageTabs.SuspendLayout();
             this.presetsPage.SuspendLayout();
             this.presetsLayout.SuspendLayout();
+            this.hotkeyCard.SuspendLayout();
             this.metricsPage.SuspendLayout();
             this.metricsPageLayout.SuspendLayout();
             this.metricsCard.SuspendLayout();
             this.metricsListHeader.SuspendLayout();
             this.metricsList.SuspendLayout();
-            this.hotkeyCard.SuspendLayout();
             this.appearancePage.SuspendLayout();
             this.appearanceCard.SuspendLayout();
             this.appearanceLayout.SuspendLayout();
@@ -209,7 +212,7 @@ namespace TrayTemps
             //
             this.hotkeyValue.Anchor = ((System.Windows.Forms.AnchorStyles)((System.Windows.Forms.AnchorStyles.Left | System.Windows.Forms.AnchorStyles.Right)));
             this.hotkeyValue.Font = new System.Drawing.Font("Microsoft Sans Serif", 7.5F);
-            this.hotkeyValue.Location = new System.Drawing.Point(393, 45);
+            this.hotkeyValue.Location = new System.Drawing.Point(393, 49);
             this.hotkeyValue.Margin = new System.Windows.Forms.Padding(0, 3, 0, 3);
             this.hotkeyValue.Name = "hotkeyValue";
             this.hotkeyValue.ReadOnly = true;
@@ -337,7 +340,7 @@ namespace TrayTemps
             this.fpsRefreshIntervalValue.Font = new System.Drawing.Font("Microsoft Sans Serif", 7.5F);
             this.fpsRefreshIntervalValue.FormattingEnabled = true;
             this.fpsRefreshIntervalValue.IntegralHeight = false;
-            this.fpsRefreshIntervalValue.Location = new System.Drawing.Point(435, 62);
+            this.fpsRefreshIntervalValue.Location = new System.Drawing.Point(435, 60);
             this.fpsRefreshIntervalValue.Margin = new System.Windows.Forms.Padding(2);
             this.fpsRefreshIntervalValue.Name = "fpsRefreshIntervalValue";
             this.fpsRefreshIntervalValue.Size = new System.Drawing.Size(169, 21);
@@ -367,7 +370,7 @@ namespace TrayTemps
             this.externalSpacingValue.Font = new System.Drawing.Font("Microsoft Sans Serif", 7.5F);
             this.externalSpacingValue.FormattingEnabled = true;
             this.externalSpacingValue.IntegralHeight = false;
-            this.externalSpacingValue.Location = new System.Drawing.Point(132, 62);
+            this.externalSpacingValue.Location = new System.Drawing.Point(132, 60);
             this.externalSpacingValue.Margin = new System.Windows.Forms.Padding(2);
             this.externalSpacingValue.Name = "externalSpacingValue";
             this.externalSpacingValue.Size = new System.Drawing.Size(169, 21);
@@ -397,13 +400,131 @@ namespace TrayTemps
             this.cornerRoundnessValue.Font = new System.Drawing.Font("Microsoft Sans Serif", 7.5F);
             this.cornerRoundnessValue.FormattingEnabled = true;
             this.cornerRoundnessValue.IntegralHeight = false;
-            this.cornerRoundnessValue.Location = new System.Drawing.Point(435, 33);
+            this.cornerRoundnessValue.Location = new System.Drawing.Point(435, 31);
             this.cornerRoundnessValue.Margin = new System.Windows.Forms.Padding(2);
             this.cornerRoundnessValue.Name = "cornerRoundnessValue";
             this.cornerRoundnessValue.Size = new System.Drawing.Size(169, 21);
             this.cornerRoundnessValue.TabIndex = 7;
             this.settingsToolTip.SetToolTip(this.cornerRoundnessValue, "Background corner radius in logical pixels.");
             this.cornerRoundnessValue.SelectedIndexChanged += new System.EventHandler(this.VisualSettingChanged);
+            //
+            // gameOnlyOsd
+            //
+            this.gameOnlyOsd.AutoSize = true;
+            this.presetsLayout.SetColumnSpan(this.gameOnlyOsd, 2);
+            this.gameOnlyOsd.Dock = System.Windows.Forms.DockStyle.Fill;
+            this.gameOnlyOsd.Font = new System.Drawing.Font("Microsoft Sans Serif", 8.25F);
+            this.gameOnlyOsd.Location = new System.Drawing.Point(16, 226);
+            this.gameOnlyOsd.Margin = new System.Windows.Forms.Padding(0);
+            this.gameOnlyOsd.Name = "gameOnlyOsd";
+            this.gameOnlyOsd.Size = new System.Drawing.Size(606, 38);
+            this.gameOnlyOsd.TabIndex = 4;
+            this.gameOnlyOsd.Text = "Auto-detect games and show OSD only in games";
+            this.settingsToolTip.SetToolTip(this.gameOnlyOsd, "Shows the OSD for foreground games and graphics apps.\r\nIt may also show when Wind" +
+        "ows blocks app inspection.");
+            this.gameOnlyOsd.UseVisualStyleBackColor = true;
+            //
+            // excludedProcesses
+            //
+            this.excludedProcesses.AcceptsReturn = true;
+            this.excludedProcesses.AccessibleName = "Excluded processes";
+            this.excludedProcesses.BorderStyle = System.Windows.Forms.BorderStyle.FixedSingle;
+            this.presetsLayout.SetColumnSpan(this.excludedProcesses, 2);
+            this.excludedProcesses.Dock = System.Windows.Forms.DockStyle.Fill;
+            this.excludedProcesses.Font = new System.Drawing.Font("Microsoft Sans Serif", 8.25F);
+            this.excludedProcesses.Location = new System.Drawing.Point(16, 302);
+            this.excludedProcesses.Margin = new System.Windows.Forms.Padding(0);
+            this.excludedProcesses.Multiline = true;
+            this.excludedProcesses.Name = "excludedProcesses";
+            this.excludedProcesses.ScrollBars = System.Windows.Forms.ScrollBars.Vertical;
+            this.excludedProcesses.Size = new System.Drawing.Size(606, 42);
+            this.excludedProcesses.TabIndex = 6;
+            this.settingsToolTip.SetToolTip(this.excludedProcesses, "Applies to automatic OSD detection. Enter exact process names, with or without .e" +
+        "xe.\r\nSeparate names with commas, semicolons, or new lines.");
+            //
+            // frameTimeGraphSizeLabel
+            //
+            this.frameTimeGraphSizeLabel.AutoSize = true;
+            this.frameTimeGraphSizeLabel.Dock = System.Windows.Forms.DockStyle.Fill;
+            this.frameTimeGraphSizeLabel.Font = new System.Drawing.Font("Microsoft Sans Serif", 7.5F);
+            this.frameTimeGraphSizeLabel.Location = new System.Drawing.Point(305, 89);
+            this.frameTimeGraphSizeLabel.Margin = new System.Windows.Forms.Padding(2);
+            this.frameTimeGraphSizeLabel.Name = "frameTimeGraphSizeLabel";
+            this.frameTimeGraphSizeLabel.Size = new System.Drawing.Size(126, 27);
+            this.frameTimeGraphSizeLabel.TabIndex = 15;
+            this.frameTimeGraphSizeLabel.Text = "Graph size:";
+            this.frameTimeGraphSizeLabel.TextAlign = System.Drawing.ContentAlignment.MiddleRight;
+            this.settingsToolTip.SetToolTip(this.frameTimeGraphSizeLabel, "Frametime graph width x height in pixels at 100% display scaling (default 80 x 20" +
+        "). Scales with DPI and fits the available screen space.");
+            //
+            // frameTimeGraphWidthValue
+            //
+            this.frameTimeGraphWidthValue.AccessibleName = "Frametime graph width (pixels)";
+            this.frameTimeGraphWidthValue.Dock = System.Windows.Forms.DockStyle.Fill;
+            this.frameTimeGraphWidthValue.DropDownHeight = 200;
+            this.frameTimeGraphWidthValue.DropDownStyle = System.Windows.Forms.ComboBoxStyle.DropDownList;
+            this.frameTimeGraphWidthValue.Font = new System.Drawing.Font("Microsoft Sans Serif", 7.5F);
+            this.frameTimeGraphWidthValue.FormattingEnabled = true;
+            this.frameTimeGraphWidthValue.IntegralHeight = false;
+            this.frameTimeGraphWidthValue.Location = new System.Drawing.Point(2, 2);
+            this.frameTimeGraphWidthValue.Margin = new System.Windows.Forms.Padding(2, 2, 0, 2);
+            this.frameTimeGraphWidthValue.Name = "frameTimeGraphWidthValue";
+            this.frameTimeGraphWidthValue.Size = new System.Drawing.Size(77, 21);
+            this.frameTimeGraphWidthValue.TabIndex = 0;
+            this.settingsToolTip.SetToolTip(this.frameTimeGraphWidthValue, "Frametime graph width in pixels at 100% display scaling (20-800; default 80). Sca" +
+        "les with DPI and fits the available screen space.");
+            this.frameTimeGraphWidthValue.SelectedIndexChanged += new System.EventHandler(this.VisualSettingChanged);
+            //
+            // frameTimeGraphHeightValue
+            //
+            this.frameTimeGraphHeightValue.AccessibleName = "Frametime graph height (pixels)";
+            this.frameTimeGraphHeightValue.Dock = System.Windows.Forms.DockStyle.Fill;
+            this.frameTimeGraphHeightValue.DropDownHeight = 200;
+            this.frameTimeGraphHeightValue.DropDownStyle = System.Windows.Forms.ComboBoxStyle.DropDownList;
+            this.frameTimeGraphHeightValue.Font = new System.Drawing.Font("Microsoft Sans Serif", 7.5F);
+            this.frameTimeGraphHeightValue.FormattingEnabled = true;
+            this.frameTimeGraphHeightValue.IntegralHeight = false;
+            this.frameTimeGraphHeightValue.Location = new System.Drawing.Point(93, 2);
+            this.frameTimeGraphHeightValue.Margin = new System.Windows.Forms.Padding(0, 2, 2, 2);
+            this.frameTimeGraphHeightValue.Name = "frameTimeGraphHeightValue";
+            this.frameTimeGraphHeightValue.Size = new System.Drawing.Size(78, 21);
+            this.frameTimeGraphHeightValue.TabIndex = 2;
+            this.settingsToolTip.SetToolTip(this.frameTimeGraphHeightValue, "Frametime graph height in pixels at 100% display scaling (8-400; default 20). Sca" +
+        "les with DPI and fits the available screen space.");
+            this.frameTimeGraphHeightValue.SelectedIndexChanged += new System.EventHandler(this.VisualSettingChanged);
+            //
+            // groupedValuesGapLabel
+            //
+            this.groupedValuesGapLabel.AutoSize = true;
+            this.groupedValuesGapLabel.Dock = System.Windows.Forms.DockStyle.Fill;
+            this.groupedValuesGapLabel.Font = new System.Drawing.Font("Microsoft Sans Serif", 7.5F);
+            this.groupedValuesGapLabel.Location = new System.Drawing.Point(2, 89);
+            this.groupedValuesGapLabel.Margin = new System.Windows.Forms.Padding(2);
+            this.groupedValuesGapLabel.Name = "groupedValuesGapLabel";
+            this.groupedValuesGapLabel.Size = new System.Drawing.Size(126, 27);
+            this.groupedValuesGapLabel.TabIndex = 14;
+            this.groupedValuesGapLabel.Text = "Grouped values gap:";
+            this.groupedValuesGapLabel.TextAlign = System.Drawing.ContentAlignment.MiddleLeft;
+            this.settingsToolTip.SetToolTip(this.groupedValuesGapLabel, "100% = one-space minimum. Increases gaps between all grouped value slots, includi" +
+        "ng FPS and 1% Low.");
+            //
+            // groupedValuesGapPercent
+            //
+            this.groupedValuesGapPercent.Dock = System.Windows.Forms.DockStyle.Fill;
+            this.groupedValuesGapPercent.DropDownHeight = 200;
+            this.groupedValuesGapPercent.DropDownStyle = System.Windows.Forms.ComboBoxStyle.DropDownList;
+            this.groupedValuesGapPercent.Font = new System.Drawing.Font("Microsoft Sans Serif", 7.5F);
+            this.groupedValuesGapPercent.FormattingEnabled = true;
+            this.groupedValuesGapPercent.IntegralHeight = false;
+            this.groupedValuesGapPercent.Location = new System.Drawing.Point(132, 89);
+            this.groupedValuesGapPercent.Margin = new System.Windows.Forms.Padding(2);
+            this.groupedValuesGapPercent.Name = "groupedValuesGapPercent";
+            this.groupedValuesGapPercent.Size = new System.Drawing.Size(169, 21);
+            this.groupedValuesGapPercent.TabIndex = 10;
+            this.settingsToolTip.SetToolTip(this.groupedValuesGapPercent, "100% = one-space minimum. Increases gaps between all grouped value slots, includi" +
+        "ng FPS and 1% Low.");
+            this.groupedValuesGapPercent.SelectedIndexChanged += new System.EventHandler(this.VisualSettingChanged);
+            this.groupedValuesGapPercent.Format += new System.Windows.Forms.ListControlConvertEventHandler(this.GroupedValuesGapPercent_Format);
             //
             // customLabelContextMenu
             //
@@ -616,6 +737,8 @@ namespace TrayTemps
             //
             // presetsLayout
             //
+            this.presetsLayout.AutoSize = true;
+            this.presetsLayout.AutoSizeMode = System.Windows.Forms.AutoSizeMode.GrowAndShrink;
             this.presetsLayout.BackColor = System.Drawing.Color.FromArgb(((int)(((byte)(40)))), ((int)(((byte)(40)))), ((int)(((byte)(40)))));
             this.presetsLayout.ColumnCount = 2;
             this.presetsLayout.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Percent, 65F));
@@ -627,57 +750,28 @@ namespace TrayTemps
             this.presetsLayout.Controls.Add(this.loadPresetFile, 0, 3);
             this.presetsLayout.Controls.Add(this.savePresetFile, 1, 3);
             this.presetsLayout.Controls.Add(this.presetsSeparator, 0, 4);
-            this.presetsLayout.SetColumnSpan(this.presetsSeparator, 2);
             this.presetsLayout.Controls.Add(this.gameOnlyOsd, 0, 5);
-            this.presetsLayout.Controls.Add(this.hotkeySeparator, 0, 6);
-            this.presetsLayout.SetColumnSpan(this.hotkeySeparator, 2);
-            this.presetsLayout.Controls.Add(this.hotkeyCard, 0, 7);
-            this.presetsLayout.SetColumnSpan(this.hotkeyCard, 2);
+            this.presetsLayout.Controls.Add(this.excludedProcessesLabel, 0, 6);
+            this.presetsLayout.Controls.Add(this.excludedProcesses, 0, 7);
+            this.presetsLayout.Controls.Add(this.hotkeySeparator, 0, 8);
+            this.presetsLayout.Controls.Add(this.hotkeyCard, 0, 9);
             this.presetsLayout.Dock = System.Windows.Forms.DockStyle.Fill;
             this.presetsLayout.Location = new System.Drawing.Point(0, 0);
             this.presetsLayout.Name = "presetsLayout";
             this.presetsLayout.Padding = new System.Windows.Forms.Padding(16);
-            this.presetsLayout.RowCount = 9;
-            this.presetsLayout.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Absolute, 24F));
-            this.presetsLayout.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Absolute, 76F));
-            this.presetsLayout.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Absolute, 38F));
-            this.presetsLayout.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Absolute, 38F));
-            this.presetsLayout.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.AutoSize));
-            this.presetsLayout.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.AutoSize));
-            this.presetsLayout.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.AutoSize));
-            this.presetsLayout.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Absolute, 74F));
-            this.presetsLayout.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 100F));
+            this.presetsLayout.RowCount = 10;
+            this.presetsLayout.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 9.090909F));
+            this.presetsLayout.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 18.18182F));
+            this.presetsLayout.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 10.10101F));
+            this.presetsLayout.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 10.10101F));
+            this.presetsLayout.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 3.030303F));
+            this.presetsLayout.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 9.090909F));
+            this.presetsLayout.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 9.090909F));
+            this.presetsLayout.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 10.10101F));
+            this.presetsLayout.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 3.030303F));
+            this.presetsLayout.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 18.18182F));
             this.presetsLayout.Size = new System.Drawing.Size(638, 453);
             this.presetsLayout.TabIndex = 0;
-            //
-            // presetsSeparator
-            //
-            this.presetsSeparator.BackColor = System.Drawing.Color.FromArgb(50, 50, 50);
-            this.presetsSeparator.Dock = System.Windows.Forms.DockStyle.Top;
-            this.presetsSeparator.Margin = new System.Windows.Forms.Padding(0, 10, 0, 10);
-            this.presetsSeparator.Name = "presetsSeparator";
-            this.presetsSeparator.Size = new System.Drawing.Size(606, 1);
-            //
-            // gameOnlyOsd
-            //
-            this.gameOnlyOsd.AutoSize = true;
-            this.presetsLayout.SetColumnSpan(this.gameOnlyOsd, 2);
-            this.gameOnlyOsd.Font = new System.Drawing.Font("Microsoft Sans Serif", 8.25F);
-            this.gameOnlyOsd.Location = new System.Drawing.Point(16, 213);
-            this.gameOnlyOsd.Margin = new System.Windows.Forms.Padding(0);
-            this.gameOnlyOsd.Name = "gameOnlyOsd";
-            this.gameOnlyOsd.TabIndex = 4;
-            this.gameOnlyOsd.Text = "Auto-detect games and show OSD only in games";
-            this.gameOnlyOsd.UseVisualStyleBackColor = true;
-            this.settingsToolTip.SetToolTip(this.gameOnlyOsd, "Shows the OSD for foreground games and graphics apps.\r\nIt may also show when Windows blocks app inspection.");
-            //
-            // hotkeySeparator
-            //
-            this.hotkeySeparator.BackColor = System.Drawing.Color.FromArgb(50, 50, 50);
-            this.hotkeySeparator.Dock = System.Windows.Forms.DockStyle.Top;
-            this.hotkeySeparator.Margin = new System.Windows.Forms.Padding(0, 10, 0, 4);
-            this.hotkeySeparator.Name = "hotkeySeparator";
-            this.hotkeySeparator.Size = new System.Drawing.Size(606, 1);
             //
             // presetsTitle
             //
@@ -687,7 +781,7 @@ namespace TrayTemps
             this.presetsTitle.Location = new System.Drawing.Point(16, 16);
             this.presetsTitle.Margin = new System.Windows.Forms.Padding(0);
             this.presetsTitle.Name = "presetsTitle";
-            this.presetsTitle.Size = new System.Drawing.Size(606, 24);
+            this.presetsTitle.Size = new System.Drawing.Size(606, 38);
             this.presetsTitle.TabIndex = 0;
             this.presetsTitle.Tag = "TrayTemps.Font.ExtraBold";
             this.presetsTitle.Text = "OSD Presets";
@@ -697,20 +791,22 @@ namespace TrayTemps
             //
             this.presetsLayout.SetColumnSpan(this.presetsHelp, 2);
             this.presetsHelp.Dock = System.Windows.Forms.DockStyle.Fill;
-            this.presetsHelp.Font = new System.Drawing.Font("Microsoft Sans Serif", 8.25F);
-            this.presetsHelp.Location = new System.Drawing.Point(16, 40);
+            this.presetsHelp.Font = new System.Drawing.Font("Microsoft Sans Serif", 7.5F);
+            this.presetsHelp.ImageAlign = System.Drawing.ContentAlignment.MiddleLeft;
+            this.presetsHelp.Location = new System.Drawing.Point(16, 54);
             this.presetsHelp.Margin = new System.Windows.Forms.Padding(0);
             this.presetsHelp.Name = "presetsHelp";
             this.presetsHelp.Size = new System.Drawing.Size(606, 76);
             this.presetsHelp.TabIndex = 1;
             this.presetsHelp.Text = resources.GetString("presetsHelp.Text");
+            this.presetsHelp.TextAlign = System.Drawing.ContentAlignment.MiddleLeft;
             //
             // presetList
             //
             this.presetList.Anchor = ((System.Windows.Forms.AnchorStyles)((System.Windows.Forms.AnchorStyles.Left | System.Windows.Forms.AnchorStyles.Right)));
             this.presetList.DropDownStyle = System.Windows.Forms.ComboBoxStyle.DropDownList;
             this.presetList.Font = new System.Drawing.Font("Microsoft Sans Serif", 8.25F);
-            this.presetList.Location = new System.Drawing.Point(16, 124);
+            this.presetList.Location = new System.Drawing.Point(16, 140);
             this.presetList.Margin = new System.Windows.Forms.Padding(0, 3, 6, 3);
             this.presetList.Name = "presetList";
             this.presetList.Size = new System.Drawing.Size(387, 21);
@@ -721,10 +817,10 @@ namespace TrayTemps
             this.loadEmbeddedPreset.Dock = System.Windows.Forms.DockStyle.Fill;
             this.loadEmbeddedPreset.FlatStyle = System.Windows.Forms.FlatStyle.Flat;
             this.loadEmbeddedPreset.Font = new System.Drawing.Font("Microsoft Sans Serif", 8.25F);
-            this.loadEmbeddedPreset.Location = new System.Drawing.Point(409, 119);
+            this.loadEmbeddedPreset.Location = new System.Drawing.Point(409, 133);
             this.loadEmbeddedPreset.Margin = new System.Windows.Forms.Padding(0, 3, 0, 3);
             this.loadEmbeddedPreset.Name = "loadEmbeddedPreset";
-            this.loadEmbeddedPreset.Size = new System.Drawing.Size(213, 32);
+            this.loadEmbeddedPreset.Size = new System.Drawing.Size(213, 36);
             this.loadEmbeddedPreset.TabIndex = 1;
             this.loadEmbeddedPreset.Text = "Load selected";
             this.loadEmbeddedPreset.UseVisualStyleBackColor = false;
@@ -735,10 +831,10 @@ namespace TrayTemps
             this.loadPresetFile.Dock = System.Windows.Forms.DockStyle.Fill;
             this.loadPresetFile.FlatStyle = System.Windows.Forms.FlatStyle.Flat;
             this.loadPresetFile.Font = new System.Drawing.Font("Microsoft Sans Serif", 8.25F);
-            this.loadPresetFile.Location = new System.Drawing.Point(16, 157);
+            this.loadPresetFile.Location = new System.Drawing.Point(16, 175);
             this.loadPresetFile.Margin = new System.Windows.Forms.Padding(0, 3, 6, 3);
             this.loadPresetFile.Name = "loadPresetFile";
-            this.loadPresetFile.Size = new System.Drawing.Size(387, 32);
+            this.loadPresetFile.Size = new System.Drawing.Size(387, 36);
             this.loadPresetFile.TabIndex = 2;
             this.loadPresetFile.Text = "Load file...";
             this.loadPresetFile.UseVisualStyleBackColor = false;
@@ -749,14 +845,98 @@ namespace TrayTemps
             this.savePresetFile.Dock = System.Windows.Forms.DockStyle.Fill;
             this.savePresetFile.FlatStyle = System.Windows.Forms.FlatStyle.Flat;
             this.savePresetFile.Font = new System.Drawing.Font("Microsoft Sans Serif", 8.25F);
-            this.savePresetFile.Location = new System.Drawing.Point(409, 157);
+            this.savePresetFile.Location = new System.Drawing.Point(409, 175);
             this.savePresetFile.Margin = new System.Windows.Forms.Padding(0, 3, 0, 3);
             this.savePresetFile.Name = "savePresetFile";
-            this.savePresetFile.Size = new System.Drawing.Size(213, 32);
+            this.savePresetFile.Size = new System.Drawing.Size(213, 36);
             this.savePresetFile.TabIndex = 3;
             this.savePresetFile.Text = "Save current...";
             this.savePresetFile.UseVisualStyleBackColor = false;
             this.savePresetFile.Click += new System.EventHandler(this.SavePresetFile_Click);
+            //
+            // presetsSeparator
+            //
+            this.presetsSeparator.Anchor = ((System.Windows.Forms.AnchorStyles)((System.Windows.Forms.AnchorStyles.Left | System.Windows.Forms.AnchorStyles.Right)));
+            this.presetsSeparator.BackColor = System.Drawing.Color.FromArgb(((int)(((byte)(50)))), ((int)(((byte)(50)))), ((int)(((byte)(50)))));
+            this.presetsLayout.SetColumnSpan(this.presetsSeparator, 2);
+            this.presetsSeparator.Location = new System.Drawing.Point(16, 224);
+            this.presetsSeparator.Margin = new System.Windows.Forms.Padding(0, 10, 0, 10);
+            this.presetsSeparator.Name = "presetsSeparator";
+            this.presetsSeparator.Size = new System.Drawing.Size(606, 1);
+            this.presetsSeparator.TabIndex = 4;
+            //
+            // excludedProcessesLabel
+            //
+            this.excludedProcessesLabel.AutoSize = true;
+            this.presetsLayout.SetColumnSpan(this.excludedProcessesLabel, 2);
+            this.excludedProcessesLabel.Dock = System.Windows.Forms.DockStyle.Fill;
+            this.excludedProcessesLabel.Font = new System.Drawing.Font("Microsoft Sans Serif", 8.25F);
+            this.excludedProcessesLabel.Location = new System.Drawing.Point(16, 271);
+            this.excludedProcessesLabel.Margin = new System.Windows.Forms.Padding(0, 7, 0, 4);
+            this.excludedProcessesLabel.Name = "excludedProcessesLabel";
+            this.excludedProcessesLabel.Size = new System.Drawing.Size(606, 27);
+            this.excludedProcessesLabel.TabIndex = 5;
+            this.excludedProcessesLabel.Text = "Excluded processes (commas, semicolons or new lines):";
+            this.excludedProcessesLabel.TextAlign = System.Drawing.ContentAlignment.MiddleLeft;
+            //
+            // hotkeySeparator
+            //
+            this.hotkeySeparator.Anchor = ((System.Windows.Forms.AnchorStyles)((System.Windows.Forms.AnchorStyles.Left | System.Windows.Forms.AnchorStyles.Right)));
+            this.hotkeySeparator.BackColor = System.Drawing.Color.FromArgb(((int)(((byte)(50)))), ((int)(((byte)(50)))), ((int)(((byte)(50)))));
+            this.presetsLayout.SetColumnSpan(this.hotkeySeparator, 2);
+            this.hotkeySeparator.Location = new System.Drawing.Point(16, 354);
+            this.hotkeySeparator.Margin = new System.Windows.Forms.Padding(0, 10, 0, 4);
+            this.hotkeySeparator.Name = "hotkeySeparator";
+            this.hotkeySeparator.Size = new System.Drawing.Size(606, 1);
+            this.hotkeySeparator.TabIndex = 7;
+            //
+            // hotkeyCard
+            //
+            this.hotkeyCard.BackColor = System.Drawing.Color.FromArgb(((int)(((byte)(40)))), ((int)(((byte)(40)))), ((int)(((byte)(40)))));
+            this.hotkeyCard.ColumnCount = 2;
+            this.presetsLayout.SetColumnSpan(this.hotkeyCard, 2);
+            this.hotkeyCard.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Percent, 65F));
+            this.hotkeyCard.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Percent, 35F));
+            this.hotkeyCard.Controls.Add(this.hotkeyLabel, 0, 0);
+            this.hotkeyCard.Controls.Add(this.hotkeyEnabled, 0, 1);
+            this.hotkeyCard.Controls.Add(this.hotkeyValue, 1, 1);
+            this.hotkeyCard.Dock = System.Windows.Forms.DockStyle.Fill;
+            this.hotkeyCard.Location = new System.Drawing.Point(16, 356);
+            this.hotkeyCard.Margin = new System.Windows.Forms.Padding(0);
+            this.hotkeyCard.Name = "hotkeyCard";
+            this.hotkeyCard.RowCount = 2;
+            this.hotkeyCard.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 45F));
+            this.hotkeyCard.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 55F));
+            this.hotkeyCard.Size = new System.Drawing.Size(606, 81);
+            this.hotkeyCard.TabIndex = 7;
+            //
+            // hotkeyLabel
+            //
+            this.hotkeyLabel.AutoSize = true;
+            this.hotkeyCard.SetColumnSpan(this.hotkeyLabel, 2);
+            this.hotkeyLabel.Dock = System.Windows.Forms.DockStyle.Fill;
+            this.hotkeyLabel.Font = new System.Drawing.Font("Microsoft Sans Serif", 9F, System.Drawing.FontStyle.Bold, System.Drawing.GraphicsUnit.Point, ((byte)(0)));
+            this.hotkeyLabel.Location = new System.Drawing.Point(0, 0);
+            this.hotkeyLabel.Margin = new System.Windows.Forms.Padding(0);
+            this.hotkeyLabel.Name = "hotkeyLabel";
+            this.hotkeyLabel.Size = new System.Drawing.Size(606, 36);
+            this.hotkeyLabel.TabIndex = 0;
+            this.hotkeyLabel.Tag = "TrayTemps.Font.ExtraBold";
+            this.hotkeyLabel.Text = "Global hotkey (press Ctrl, Shift, or Alt + a key):";
+            this.hotkeyLabel.TextAlign = System.Drawing.ContentAlignment.MiddleLeft;
+            //
+            // hotkeyEnabled
+            //
+            this.hotkeyEnabled.Anchor = System.Windows.Forms.AnchorStyles.Left;
+            this.hotkeyEnabled.AutoSize = true;
+            this.hotkeyEnabled.Font = new System.Drawing.Font("Microsoft Sans Serif", 7.5F);
+            this.hotkeyEnabled.Location = new System.Drawing.Point(0, 50);
+            this.hotkeyEnabled.Margin = new System.Windows.Forms.Padding(0);
+            this.hotkeyEnabled.Name = "hotkeyEnabled";
+            this.hotkeyEnabled.Size = new System.Drawing.Size(122, 17);
+            this.hotkeyEnabled.TabIndex = 0;
+            this.hotkeyEnabled.Text = "Enable OSD hotkey:";
+            this.hotkeyEnabled.UseVisualStyleBackColor = true;
             //
             // metricsPage
             //
@@ -795,7 +975,7 @@ namespace TrayTemps
             this.metricsCard.Location = new System.Drawing.Point(0, 0);
             this.metricsCard.Margin = new System.Windows.Forms.Padding(0, 0, 0, 8);
             this.metricsCard.Name = "metricsCard";
-            this.metricsCard.Size = new System.Drawing.Size(638, 355);
+            this.metricsCard.Size = new System.Drawing.Size(638, 445);
             this.metricsCard.TabIndex = 0;
             //
             // displayedHardwareLabel
@@ -879,7 +1059,7 @@ namespace TrayTemps
             this.metricsList.MultiSelect = false;
             this.metricsList.Name = "metricsList";
             this.metricsList.ShowItemToolTips = true;
-            this.metricsList.Size = new System.Drawing.Size(606, 240);
+            this.metricsList.Size = new System.Drawing.Size(606, 330);
             this.metricsList.SmallImageList = this.metricRowImages;
             this.metricsList.TabIndex = 1;
             this.metricsList.UseCompatibleStateImageBehavior = false;
@@ -931,58 +1111,12 @@ namespace TrayTemps
             this.metricListHint.Anchor = ((System.Windows.Forms.AnchorStyles)(((System.Windows.Forms.AnchorStyles.Bottom | System.Windows.Forms.AnchorStyles.Left)
             | System.Windows.Forms.AnchorStyles.Right)));
             this.metricListHint.Font = new System.Drawing.Font("Microsoft Sans Serif", 7.5F);
-            this.metricListHint.Location = new System.Drawing.Point(16, 314);
+            this.metricListHint.Location = new System.Drawing.Point(16, 404);
             this.metricListHint.Name = "metricListHint";
             this.metricListHint.Size = new System.Drawing.Size(606, 32);
             this.metricListHint.TabIndex = 2;
             this.metricListHint.Text = "Double-click Label or Group. F2 edits the label; Tab switches cells. Empty group " +
     "= separate.";
-            //
-            // hotkeyCard
-            //
-            this.hotkeyCard.BackColor = System.Drawing.Color.FromArgb(((int)(((byte)(40)))), ((int)(((byte)(40)))), ((int)(((byte)(40)))));
-            this.hotkeyCard.ColumnCount = 2;
-            this.hotkeyCard.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Percent, 65F));
-            this.hotkeyCard.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Percent, 35F));
-            this.hotkeyCard.Controls.Add(this.hotkeyLabel, 0, 0);
-            this.hotkeyCard.SetColumnSpan(this.hotkeyLabel, 2);
-            this.hotkeyCard.Controls.Add(this.hotkeyEnabled, 0, 1);
-            this.hotkeyCard.Controls.Add(this.hotkeyValue, 1, 1);
-            this.hotkeyCard.Dock = System.Windows.Forms.DockStyle.Fill;
-            this.hotkeyCard.Location = new System.Drawing.Point(16, 245);
-            this.hotkeyCard.Margin = new System.Windows.Forms.Padding(0);
-            this.hotkeyCard.Name = "hotkeyCard";
-            this.hotkeyCard.RowCount = 2;
-            this.hotkeyCard.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Absolute, 36F));
-            this.hotkeyCard.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Absolute, 38F));
-            this.hotkeyCard.Size = new System.Drawing.Size(606, 74);
-            this.hotkeyCard.TabIndex = 5;
-            //
-            // hotkeyLabel
-            //
-            this.hotkeyLabel.AutoSize = true;
-            this.hotkeyLabel.Anchor = System.Windows.Forms.AnchorStyles.Left;
-            this.hotkeyLabel.Font = new System.Drawing.Font("Microsoft Sans Serif", 9F, System.Drawing.FontStyle.Bold, System.Drawing.GraphicsUnit.Point, ((byte)(0)));
-            this.hotkeyLabel.Location = new System.Drawing.Point(0, 10);
-            this.hotkeyLabel.Margin = new System.Windows.Forms.Padding(0);
-            this.hotkeyLabel.Name = "hotkeyLabel";
-            this.hotkeyLabel.Size = new System.Drawing.Size(300, 15);
-            this.hotkeyLabel.TabIndex = 0;
-            this.hotkeyLabel.Tag = "TrayTemps.Font.ExtraBold";
-            this.hotkeyLabel.Text = "Global hotkey (press Ctrl, Shift, or Alt + a key):";
-            //
-            // hotkeyEnabled
-            //
-            this.hotkeyEnabled.AutoSize = true;
-            this.hotkeyEnabled.Anchor = System.Windows.Forms.AnchorStyles.Left;
-            this.hotkeyEnabled.Font = new System.Drawing.Font("Microsoft Sans Serif", 7.5F);
-            this.hotkeyEnabled.Location = new System.Drawing.Point(0, 46);
-            this.hotkeyEnabled.Margin = new System.Windows.Forms.Padding(0);
-            this.hotkeyEnabled.Name = "hotkeyEnabled";
-            this.hotkeyEnabled.Size = new System.Drawing.Size(122, 17);
-            this.hotkeyEnabled.TabIndex = 0;
-            this.hotkeyEnabled.Text = "Enable OSD hotkey:";
-            this.hotkeyEnabled.UseVisualStyleBackColor = true;
             //
             // appearancePage
             //
@@ -1031,15 +1165,15 @@ namespace TrayTemps
             this.appearanceGrid.BorderStyle = System.Windows.Forms.BorderStyle.None;
             this.appearanceGrid.CellBorderStyle = System.Windows.Forms.DataGridViewCellBorderStyle.None;
             this.appearanceGrid.ColumnHeadersBorderStyle = System.Windows.Forms.DataGridViewHeaderBorderStyle.None;
-            dataGridViewCellStyle6.Alignment = System.Windows.Forms.DataGridViewContentAlignment.MiddleLeft;
-            dataGridViewCellStyle6.BackColor = System.Drawing.SystemColors.Control;
-            dataGridViewCellStyle6.Font = new System.Drawing.Font("Microsoft Sans Serif", 9F);
-            dataGridViewCellStyle6.ForeColor = System.Drawing.SystemColors.WindowText;
-            dataGridViewCellStyle6.Padding = new System.Windows.Forms.Padding(6, 4, 0, 4);
-            dataGridViewCellStyle6.SelectionBackColor = System.Drawing.SystemColors.Highlight;
-            dataGridViewCellStyle6.SelectionForeColor = System.Drawing.SystemColors.HighlightText;
-            dataGridViewCellStyle6.WrapMode = System.Windows.Forms.DataGridViewTriState.True;
-            this.appearanceGrid.ColumnHeadersDefaultCellStyle = dataGridViewCellStyle6;
+            dataGridViewCellStyle1.Alignment = System.Windows.Forms.DataGridViewContentAlignment.MiddleLeft;
+            dataGridViewCellStyle1.BackColor = System.Drawing.SystemColors.Control;
+            dataGridViewCellStyle1.Font = new System.Drawing.Font("Microsoft Sans Serif", 9F);
+            dataGridViewCellStyle1.ForeColor = System.Drawing.SystemColors.WindowText;
+            dataGridViewCellStyle1.Padding = new System.Windows.Forms.Padding(6, 4, 0, 4);
+            dataGridViewCellStyle1.SelectionBackColor = System.Drawing.SystemColors.Highlight;
+            dataGridViewCellStyle1.SelectionForeColor = System.Drawing.SystemColors.HighlightText;
+            dataGridViewCellStyle1.WrapMode = System.Windows.Forms.DataGridViewTriState.True;
+            this.appearanceGrid.ColumnHeadersDefaultCellStyle = dataGridViewCellStyle1;
             this.appearanceGrid.ColumnHeadersHeightSizeMode = System.Windows.Forms.DataGridViewColumnHeadersHeightSizeMode.AutoSize;
             this.appearanceGrid.Columns.AddRange(new System.Windows.Forms.DataGridViewColumn[] {
             this.appearanceMetricColumn,
@@ -1047,15 +1181,15 @@ namespace TrayTemps
             this.appearanceSizeColumn,
             this.appearanceLabelColorColumn,
             this.appearanceValueColorColumn});
-            dataGridViewCellStyle9.Alignment = System.Windows.Forms.DataGridViewContentAlignment.MiddleLeft;
-            dataGridViewCellStyle9.BackColor = System.Drawing.SystemColors.Window;
-            dataGridViewCellStyle9.Font = new System.Drawing.Font("Microsoft Sans Serif", 9F);
-            dataGridViewCellStyle9.ForeColor = System.Drawing.SystemColors.ControlText;
-            dataGridViewCellStyle9.Padding = new System.Windows.Forms.Padding(6, 0, 0, 0);
-            dataGridViewCellStyle9.SelectionBackColor = System.Drawing.SystemColors.Highlight;
-            dataGridViewCellStyle9.SelectionForeColor = System.Drawing.SystemColors.HighlightText;
-            dataGridViewCellStyle9.WrapMode = System.Windows.Forms.DataGridViewTriState.False;
-            this.appearanceGrid.DefaultCellStyle = dataGridViewCellStyle9;
+            dataGridViewCellStyle4.Alignment = System.Windows.Forms.DataGridViewContentAlignment.MiddleLeft;
+            dataGridViewCellStyle4.BackColor = System.Drawing.SystemColors.Window;
+            dataGridViewCellStyle4.Font = new System.Drawing.Font("Microsoft Sans Serif", 9F);
+            dataGridViewCellStyle4.ForeColor = System.Drawing.SystemColors.ControlText;
+            dataGridViewCellStyle4.Padding = new System.Windows.Forms.Padding(6, 0, 0, 0);
+            dataGridViewCellStyle4.SelectionBackColor = System.Drawing.SystemColors.Highlight;
+            dataGridViewCellStyle4.SelectionForeColor = System.Drawing.SystemColors.HighlightText;
+            dataGridViewCellStyle4.WrapMode = System.Windows.Forms.DataGridViewTriState.False;
+            this.appearanceGrid.DefaultCellStyle = dataGridViewCellStyle4;
             this.appearanceGrid.Dock = System.Windows.Forms.DockStyle.Fill;
             this.appearanceGrid.EditMode = System.Windows.Forms.DataGridViewEditMode.EditOnEnter;
             this.appearanceGrid.EnableHeadersVisualStyles = false;
@@ -1063,14 +1197,14 @@ namespace TrayTemps
             this.appearanceGrid.Location = new System.Drawing.Point(15, 15);
             this.appearanceGrid.MultiSelect = false;
             this.appearanceGrid.Name = "appearanceGrid";
-            dataGridViewCellStyle10.Alignment = System.Windows.Forms.DataGridViewContentAlignment.MiddleLeft;
-            dataGridViewCellStyle10.BackColor = System.Drawing.SystemColors.Control;
-            dataGridViewCellStyle10.Font = new System.Drawing.Font("Microsoft Sans Serif", 9F, System.Drawing.FontStyle.Regular, System.Drawing.GraphicsUnit.Point, ((byte)(0)));
-            dataGridViewCellStyle10.ForeColor = System.Drawing.SystemColors.WindowText;
-            dataGridViewCellStyle10.SelectionBackColor = System.Drawing.SystemColors.Highlight;
-            dataGridViewCellStyle10.SelectionForeColor = System.Drawing.SystemColors.HighlightText;
-            dataGridViewCellStyle10.WrapMode = System.Windows.Forms.DataGridViewTriState.True;
-            this.appearanceGrid.RowHeadersDefaultCellStyle = dataGridViewCellStyle10;
+            dataGridViewCellStyle5.Alignment = System.Windows.Forms.DataGridViewContentAlignment.MiddleLeft;
+            dataGridViewCellStyle5.BackColor = System.Drawing.SystemColors.Control;
+            dataGridViewCellStyle5.Font = new System.Drawing.Font("Microsoft Sans Serif", 9F, System.Drawing.FontStyle.Regular, System.Drawing.GraphicsUnit.Point, ((byte)(0)));
+            dataGridViewCellStyle5.ForeColor = System.Drawing.SystemColors.WindowText;
+            dataGridViewCellStyle5.SelectionBackColor = System.Drawing.SystemColors.Highlight;
+            dataGridViewCellStyle5.SelectionForeColor = System.Drawing.SystemColors.HighlightText;
+            dataGridViewCellStyle5.WrapMode = System.Windows.Forms.DataGridViewTriState.True;
+            this.appearanceGrid.RowHeadersDefaultCellStyle = dataGridViewCellStyle5;
             this.appearanceGrid.RowHeadersVisible = false;
             this.appearanceGrid.RowTemplate.Height = 26;
             this.appearanceGrid.SelectionMode = System.Windows.Forms.DataGridViewSelectionMode.FullRowSelect;
@@ -1118,10 +1252,10 @@ namespace TrayTemps
             // appearanceLabelColorColumn
             //
             this.appearanceLabelColorColumn.AutoSizeMode = System.Windows.Forms.DataGridViewAutoSizeColumnMode.None;
-            dataGridViewCellStyle7.Alignment = System.Windows.Forms.DataGridViewContentAlignment.MiddleCenter;
-            dataGridViewCellStyle7.Font = new System.Drawing.Font("Segoe UI Emoji", 9F);
-            dataGridViewCellStyle7.Padding = new System.Windows.Forms.Padding(5, 3, 5, 3);
-            this.appearanceLabelColorColumn.DefaultCellStyle = dataGridViewCellStyle7;
+            dataGridViewCellStyle2.Alignment = System.Windows.Forms.DataGridViewContentAlignment.MiddleCenter;
+            dataGridViewCellStyle2.Font = new System.Drawing.Font("Segoe UI Emoji", 9F);
+            dataGridViewCellStyle2.Padding = new System.Windows.Forms.Padding(5, 3, 5, 3);
+            this.appearanceLabelColorColumn.DefaultCellStyle = dataGridViewCellStyle2;
             this.appearanceLabelColorColumn.FlatStyle = System.Windows.Forms.FlatStyle.Flat;
             this.appearanceLabelColorColumn.HeaderText = "Label Color";
             this.appearanceLabelColorColumn.MinimumWidth = 62;
@@ -1131,10 +1265,10 @@ namespace TrayTemps
             // appearanceValueColorColumn
             //
             this.appearanceValueColorColumn.AutoSizeMode = System.Windows.Forms.DataGridViewAutoSizeColumnMode.None;
-            dataGridViewCellStyle8.Alignment = System.Windows.Forms.DataGridViewContentAlignment.MiddleCenter;
-            dataGridViewCellStyle8.Font = new System.Drawing.Font("Segoe UI Emoji", 9F);
-            dataGridViewCellStyle8.Padding = new System.Windows.Forms.Padding(5, 3, 5, 3);
-            this.appearanceValueColorColumn.DefaultCellStyle = dataGridViewCellStyle8;
+            dataGridViewCellStyle3.Alignment = System.Windows.Forms.DataGridViewContentAlignment.MiddleCenter;
+            dataGridViewCellStyle3.Font = new System.Drawing.Font("Segoe UI Emoji", 9F);
+            dataGridViewCellStyle3.Padding = new System.Windows.Forms.Padding(5, 3, 5, 3);
+            this.appearanceValueColorColumn.DefaultCellStyle = dataGridViewCellStyle3;
             this.appearanceValueColorColumn.FlatStyle = System.Windows.Forms.FlatStyle.Flat;
             this.appearanceValueColorColumn.HeaderText = "Value Color";
             this.appearanceValueColorColumn.MinimumWidth = 62;
@@ -1301,7 +1435,7 @@ namespace TrayTemps
             //
             this.layoutCard.BackColor = System.Drawing.Color.FromArgb(((int)(((byte)(40)))), ((int)(((byte)(40)))), ((int)(((byte)(40)))));
             this.layoutCard.Controls.Add(this.orderLabel);
-            this.layoutCard.Controls.Add(this.displayOrderLabel);
+            this.layoutCard.Controls.Add(this.displayOrderHintPanel);
             this.layoutCard.Controls.Add(this.itemOrder);
             this.layoutCard.Controls.Add(this.orderUp);
             this.layoutCard.Controls.Add(this.orderDown);
@@ -1328,17 +1462,27 @@ namespace TrayTemps
             this.orderLabel.Tag = "TrayTemps.Font.ExtraBold";
             this.orderLabel.Text = "Position and layout:";
             //
+            // displayOrderHintPanel
+            //
+            this.displayOrderHintPanel.Anchor = ((System.Windows.Forms.AnchorStyles)((System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Right)));
+            this.displayOrderHintPanel.Controls.Add(this.displayOrderLabel);
+            this.displayOrderHintPanel.Location = new System.Drawing.Point(457, 156);
+            this.displayOrderHintPanel.Name = "displayOrderHintPanel";
+            this.displayOrderHintPanel.Size = new System.Drawing.Size(160, 20);
+            this.displayOrderHintPanel.TabIndex = 3;
+            //
             // displayOrderLabel
             //
-            this.displayOrderLabel.Anchor = ((System.Windows.Forms.AnchorStyles)((System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Right)));
-            this.displayOrderLabel.AutoSize = true;
+            this.displayOrderLabel.Dock = System.Windows.Forms.DockStyle.Fill;
+            this.displayOrderLabel.AutoSize = false;
             this.displayOrderLabel.Font = new System.Drawing.Font("Microsoft Sans Serif", 7F);
-            this.displayOrderLabel.Location = new System.Drawing.Point(457, 156);
+            this.displayOrderLabel.Location = new System.Drawing.Point(0, 0);
             this.displayOrderLabel.Margin = new System.Windows.Forms.Padding(2, 0, 2, 0);
             this.displayOrderLabel.Name = "displayOrderLabel";
-            this.displayOrderLabel.Size = new System.Drawing.Size(114, 13);
+            this.displayOrderLabel.Size = new System.Drawing.Size(160, 20);
             this.displayOrderLabel.TabIndex = 3;
             this.displayOrderLabel.Text = "* Display order / priority";
+            this.displayOrderLabel.TextAlign = System.Drawing.ContentAlignment.MiddleRight;
             //
             // groupFieldsLayout
             //
@@ -1468,115 +1612,6 @@ namespace TrayTemps
             this.spacingLayout.Size = new System.Drawing.Size(606, 118);
             this.spacingLayout.TabIndex = 1;
             //
-            // frameTimeGraphSizeLabel
-            //
-            this.frameTimeGraphSizeLabel.AutoSize = true;
-            this.frameTimeGraphSizeLabel.Dock = System.Windows.Forms.DockStyle.Fill;
-            this.frameTimeGraphSizeLabel.Font = new System.Drawing.Font("Microsoft Sans Serif", 7.5F);
-            this.frameTimeGraphSizeLabel.Location = new System.Drawing.Point(305, 89);
-            this.frameTimeGraphSizeLabel.Margin = new System.Windows.Forms.Padding(2);
-            this.frameTimeGraphSizeLabel.Name = "frameTimeGraphSizeLabel";
-            this.frameTimeGraphSizeLabel.Size = new System.Drawing.Size(126, 27);
-            this.frameTimeGraphSizeLabel.TabIndex = 15;
-            this.frameTimeGraphSizeLabel.Text = "Graph size:";
-            this.frameTimeGraphSizeLabel.TextAlign = System.Drawing.ContentAlignment.MiddleRight;
-            this.settingsToolTip.SetToolTip(this.frameTimeGraphSizeLabel, "Frametime graph width x height in pixels at 100% display scaling (default 80 x 20). Scales with DPI and fits the available screen space.");
-            //
-            // frameTimeGraphSizeLayout
-            //
-            this.frameTimeGraphSizeLayout.ColumnCount = 3;
-            this.frameTimeGraphSizeLayout.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Percent, 50F));
-            this.frameTimeGraphSizeLayout.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Absolute, 14F));
-            this.frameTimeGraphSizeLayout.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Percent, 50F));
-            this.frameTimeGraphSizeLayout.Controls.Add(this.frameTimeGraphWidthValue, 0, 0);
-            this.frameTimeGraphSizeLayout.Controls.Add(this.frameTimeGraphSizeSeparator, 1, 0);
-            this.frameTimeGraphSizeLayout.Controls.Add(this.frameTimeGraphHeightValue, 2, 0);
-            this.frameTimeGraphSizeLayout.Dock = System.Windows.Forms.DockStyle.Fill;
-            this.frameTimeGraphSizeLayout.Location = new System.Drawing.Point(433, 87);
-            this.frameTimeGraphSizeLayout.Margin = new System.Windows.Forms.Padding(0);
-            this.frameTimeGraphSizeLayout.Name = "frameTimeGraphSizeLayout";
-            this.frameTimeGraphSizeLayout.RowCount = 1;
-            this.frameTimeGraphSizeLayout.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 100F));
-            this.frameTimeGraphSizeLayout.Size = new System.Drawing.Size(173, 31);
-            this.frameTimeGraphSizeLayout.TabIndex = 11;
-            //
-            // frameTimeGraphWidthValue
-            //
-            this.frameTimeGraphWidthValue.AccessibleName = "Frametime graph width (pixels)";
-            this.frameTimeGraphWidthValue.Dock = System.Windows.Forms.DockStyle.Fill;
-            this.frameTimeGraphWidthValue.DropDownHeight = 200;
-            this.frameTimeGraphWidthValue.DropDownStyle = System.Windows.Forms.ComboBoxStyle.DropDownList;
-            this.frameTimeGraphWidthValue.Font = new System.Drawing.Font("Microsoft Sans Serif", 7.5F);
-            this.frameTimeGraphWidthValue.FormattingEnabled = true;
-            this.frameTimeGraphWidthValue.IntegralHeight = false;
-            this.frameTimeGraphWidthValue.Location = new System.Drawing.Point(2, 2);
-            this.frameTimeGraphWidthValue.Margin = new System.Windows.Forms.Padding(2, 2, 0, 2);
-            this.frameTimeGraphWidthValue.Name = "frameTimeGraphWidthValue";
-            this.frameTimeGraphWidthValue.Size = new System.Drawing.Size(77, 21);
-            this.frameTimeGraphWidthValue.TabIndex = 0;
-            this.settingsToolTip.SetToolTip(this.frameTimeGraphWidthValue, "Frametime graph width in pixels at 100% display scaling (20-800; default 80). Scales with DPI and fits the available screen space.");
-            this.frameTimeGraphWidthValue.SelectedIndexChanged += new System.EventHandler(this.VisualSettingChanged);
-            //
-            // frameTimeGraphSizeSeparator
-            //
-            this.frameTimeGraphSizeSeparator.Dock = System.Windows.Forms.DockStyle.Fill;
-            this.frameTimeGraphSizeSeparator.Font = new System.Drawing.Font("Microsoft Sans Serif", 7.5F);
-            this.frameTimeGraphSizeSeparator.Location = new System.Drawing.Point(79, 0);
-            this.frameTimeGraphSizeSeparator.Margin = new System.Windows.Forms.Padding(0);
-            this.frameTimeGraphSizeSeparator.Name = "frameTimeGraphSizeSeparator";
-            this.frameTimeGraphSizeSeparator.Size = new System.Drawing.Size(14, 31);
-            this.frameTimeGraphSizeSeparator.TabIndex = 1;
-            this.frameTimeGraphSizeSeparator.Text = "\u00D7";
-            this.frameTimeGraphSizeSeparator.TextAlign = System.Drawing.ContentAlignment.MiddleCenter;
-            //
-            // frameTimeGraphHeightValue
-            //
-            this.frameTimeGraphHeightValue.AccessibleName = "Frametime graph height (pixels)";
-            this.frameTimeGraphHeightValue.Dock = System.Windows.Forms.DockStyle.Fill;
-            this.frameTimeGraphHeightValue.DropDownHeight = 200;
-            this.frameTimeGraphHeightValue.DropDownStyle = System.Windows.Forms.ComboBoxStyle.DropDownList;
-            this.frameTimeGraphHeightValue.Font = new System.Drawing.Font("Microsoft Sans Serif", 7.5F);
-            this.frameTimeGraphHeightValue.FormattingEnabled = true;
-            this.frameTimeGraphHeightValue.IntegralHeight = false;
-            this.frameTimeGraphHeightValue.Location = new System.Drawing.Point(93, 2);
-            this.frameTimeGraphHeightValue.Margin = new System.Windows.Forms.Padding(0, 2, 2, 2);
-            this.frameTimeGraphHeightValue.Name = "frameTimeGraphHeightValue";
-            this.frameTimeGraphHeightValue.Size = new System.Drawing.Size(78, 21);
-            this.frameTimeGraphHeightValue.TabIndex = 2;
-            this.settingsToolTip.SetToolTip(this.frameTimeGraphHeightValue, "Frametime graph height in pixels at 100% display scaling (8-400; default 20). Scales with DPI and fits the available screen space.");
-            this.frameTimeGraphHeightValue.SelectedIndexChanged += new System.EventHandler(this.VisualSettingChanged);
-            //
-            // groupedValuesGapLabel
-            //
-            this.groupedValuesGapLabel.AutoSize = true;
-            this.groupedValuesGapLabel.Dock = System.Windows.Forms.DockStyle.Fill;
-            this.groupedValuesGapLabel.Font = new System.Drawing.Font("Microsoft Sans Serif", 7.5F);
-            this.groupedValuesGapLabel.Location = new System.Drawing.Point(2, 89);
-            this.groupedValuesGapLabel.Margin = new System.Windows.Forms.Padding(2);
-            this.groupedValuesGapLabel.Name = "groupedValuesGapLabel";
-            this.groupedValuesGapLabel.Size = new System.Drawing.Size(126, 27);
-            this.groupedValuesGapLabel.TabIndex = 14;
-            this.groupedValuesGapLabel.Text = "Grouped values gap:";
-            this.groupedValuesGapLabel.TextAlign = System.Drawing.ContentAlignment.MiddleLeft;
-            this.settingsToolTip.SetToolTip(this.groupedValuesGapLabel, "100% = one-space minimum. Increases gaps between all grouped value slots, including FPS and 1% Low.");
-            //
-            // groupedValuesGapPercent
-            //
-            this.groupedValuesGapPercent.Dock = System.Windows.Forms.DockStyle.Fill;
-            this.groupedValuesGapPercent.DropDownHeight = 200;
-            this.groupedValuesGapPercent.DropDownStyle = System.Windows.Forms.ComboBoxStyle.DropDownList;
-            this.groupedValuesGapPercent.Font = new System.Drawing.Font("Microsoft Sans Serif", 7.5F);
-            this.groupedValuesGapPercent.FormattingEnabled = true;
-            this.groupedValuesGapPercent.IntegralHeight = false;
-            this.groupedValuesGapPercent.Location = new System.Drawing.Point(132, 92);
-            this.groupedValuesGapPercent.Margin = new System.Windows.Forms.Padding(2);
-            this.groupedValuesGapPercent.Name = "groupedValuesGapPercent";
-            this.groupedValuesGapPercent.Size = new System.Drawing.Size(169, 21);
-            this.groupedValuesGapPercent.TabIndex = 10;
-            this.settingsToolTip.SetToolTip(this.groupedValuesGapPercent, "100% = one-space minimum. Increases gaps between all grouped value slots, including FPS and 1% Low.");
-            this.groupedValuesGapPercent.SelectedIndexChanged += new System.EventHandler(this.VisualSettingChanged);
-            this.groupedValuesGapPercent.Format += new System.Windows.Forms.ListControlConvertEventHandler(this.GroupedValuesGapPercent_Format);
-            //
             // screenMarginLabel
             //
             this.screenMarginLabel.AutoSize = true;
@@ -1598,7 +1633,7 @@ namespace TrayTemps
             this.screenMarginValue.Font = new System.Drawing.Font("Microsoft Sans Serif", 7.5F);
             this.screenMarginValue.FormattingEnabled = true;
             this.screenMarginValue.IntegralHeight = false;
-            this.screenMarginValue.Location = new System.Drawing.Point(132, 4);
+            this.screenMarginValue.Location = new System.Drawing.Point(132, 2);
             this.screenMarginValue.Margin = new System.Windows.Forms.Padding(2);
             this.screenMarginValue.Name = "screenMarginValue";
             this.screenMarginValue.Size = new System.Drawing.Size(169, 21);
@@ -1626,7 +1661,7 @@ namespace TrayTemps
             this.rowsSpacing.Font = new System.Drawing.Font("Microsoft Sans Serif", 7.5F);
             this.rowsSpacing.FormattingEnabled = true;
             this.rowsSpacing.IntegralHeight = false;
-            this.rowsSpacing.Location = new System.Drawing.Point(132, 33);
+            this.rowsSpacing.Location = new System.Drawing.Point(132, 31);
             this.rowsSpacing.Margin = new System.Windows.Forms.Padding(2);
             this.rowsSpacing.Name = "rowsSpacing";
             this.rowsSpacing.Size = new System.Drawing.Size(169, 21);
@@ -1654,7 +1689,7 @@ namespace TrayTemps
             this.columnsSpacing.Font = new System.Drawing.Font("Microsoft Sans Serif", 7.5F);
             this.columnsSpacing.FormattingEnabled = true;
             this.columnsSpacing.IntegralHeight = false;
-            this.columnsSpacing.Location = new System.Drawing.Point(435, 4);
+            this.columnsSpacing.Location = new System.Drawing.Point(435, 2);
             this.columnsSpacing.Margin = new System.Windows.Forms.Padding(2);
             this.columnsSpacing.Name = "columnsSpacing";
             this.columnsSpacing.Size = new System.Drawing.Size(169, 21);
@@ -1673,6 +1708,36 @@ namespace TrayTemps
             this.fpsRefreshIntervalLabel.TabIndex = 8;
             this.fpsRefreshIntervalLabel.Text = "FPS refresh (s):";
             this.fpsRefreshIntervalLabel.TextAlign = System.Drawing.ContentAlignment.MiddleRight;
+            //
+            // frameTimeGraphSizeLayout
+            //
+            this.frameTimeGraphSizeLayout.ColumnCount = 3;
+            this.frameTimeGraphSizeLayout.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Percent, 50F));
+            this.frameTimeGraphSizeLayout.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Absolute, 14F));
+            this.frameTimeGraphSizeLayout.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Percent, 50F));
+            this.frameTimeGraphSizeLayout.Controls.Add(this.frameTimeGraphWidthValue, 0, 0);
+            this.frameTimeGraphSizeLayout.Controls.Add(this.frameTimeGraphSizeSeparator, 1, 0);
+            this.frameTimeGraphSizeLayout.Controls.Add(this.frameTimeGraphHeightValue, 2, 0);
+            this.frameTimeGraphSizeLayout.Dock = System.Windows.Forms.DockStyle.Fill;
+            this.frameTimeGraphSizeLayout.Location = new System.Drawing.Point(433, 87);
+            this.frameTimeGraphSizeLayout.Margin = new System.Windows.Forms.Padding(0);
+            this.frameTimeGraphSizeLayout.Name = "frameTimeGraphSizeLayout";
+            this.frameTimeGraphSizeLayout.RowCount = 1;
+            this.frameTimeGraphSizeLayout.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 100F));
+            this.frameTimeGraphSizeLayout.Size = new System.Drawing.Size(173, 31);
+            this.frameTimeGraphSizeLayout.TabIndex = 11;
+            //
+            // frameTimeGraphSizeSeparator
+            //
+            this.frameTimeGraphSizeSeparator.Dock = System.Windows.Forms.DockStyle.Fill;
+            this.frameTimeGraphSizeSeparator.Font = new System.Drawing.Font("Microsoft Sans Serif", 7.5F);
+            this.frameTimeGraphSizeSeparator.Location = new System.Drawing.Point(79, 0);
+            this.frameTimeGraphSizeSeparator.Margin = new System.Windows.Forms.Padding(0);
+            this.frameTimeGraphSizeSeparator.Name = "frameTimeGraphSizeSeparator";
+            this.frameTimeGraphSizeSeparator.Size = new System.Drawing.Size(14, 31);
+            this.frameTimeGraphSizeSeparator.TabIndex = 1;
+            this.frameTimeGraphSizeSeparator.Text = "×";
+            this.frameTimeGraphSizeSeparator.TextAlign = System.Drawing.ContentAlignment.MiddleCenter;
             //
             // bottomBar
             //
@@ -1898,7 +1963,11 @@ namespace TrayTemps
             this.contentPanel.ResumeLayout(false);
             this.pageTabs.ResumeLayout(false);
             this.presetsPage.ResumeLayout(false);
+            this.presetsPage.PerformLayout();
             this.presetsLayout.ResumeLayout(false);
+            this.presetsLayout.PerformLayout();
+            this.hotkeyCard.ResumeLayout(false);
+            this.hotkeyCard.PerformLayout();
             this.metricsPage.ResumeLayout(false);
             this.metricsPageLayout.ResumeLayout(false);
             this.metricsCard.ResumeLayout(false);
@@ -1906,8 +1975,6 @@ namespace TrayTemps
             this.metricsListHeader.ResumeLayout(false);
             this.metricsList.ResumeLayout(false);
             this.metricsList.PerformLayout();
-            this.hotkeyCard.ResumeLayout(false);
-            this.hotkeyCard.PerformLayout();
             this.appearancePage.ResumeLayout(false);
             this.appearanceCard.ResumeLayout(false);
             this.appearanceLayout.ResumeLayout(false);
@@ -1980,6 +2047,7 @@ namespace TrayTemps
         private System.Windows.Forms.ComboBox groupedValuesGapPercent;
         private System.Windows.Forms.TableLayoutPanel hotkeyCard;
         private System.Windows.Forms.Label displayOrderLabel;
+        private System.Windows.Forms.Panel displayOrderHintPanel;
         private System.Windows.Forms.Button saveBtn;
         private System.Windows.Forms.Label positionLabel;
         private System.Windows.Forms.ComboBox positionValue;
@@ -2006,6 +2074,8 @@ namespace TrayTemps
         private System.Windows.Forms.Panel presetsSeparator;
         private System.Windows.Forms.Panel hotkeySeparator;
         private System.Windows.Forms.CheckBox gameOnlyOsd;
+        private System.Windows.Forms.Label excludedProcessesLabel;
+        private System.Windows.Forms.TextBox excludedProcesses;
         private System.Windows.Forms.Label presetsTitle;
         private System.Windows.Forms.Label presetsHelp;
         private System.Windows.Forms.ComboBox presetList;

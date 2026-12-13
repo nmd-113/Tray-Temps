@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Linq;
 using System.Management;
 
 namespace TrayTemps
@@ -193,27 +194,37 @@ namespace TrayTemps
             return value;
         }
 
-        internal static SmartLifeInfo FindSmartLifeInfoForDisk(ManagementObject disk, List<SmartLifeInfo> smartLifeInfos)
+        internal static SmartLifeInfo FindSmartLifeInfoForDisk(
+            string pnpId, IEnumerable<string> diskPnpIds, IEnumerable<SmartLifeInfo> smartLifeInfos)
         {
-            if (disk == null || smartLifeInfos == null)
+            if (string.IsNullOrWhiteSpace(pnpId))
                 return null;
 
-            string pnpId = HardwareReportFormatHelper.NormalizeHardwareText(HardwareReportFormatHelper.Safe(disk["PNPDeviceID"]));
-            string model = HardwareReportFormatHelper.NormalizeHardwareText(HardwareReportFormatHelper.Safe(disk["Model"]));
-
+            pnpId = pnpId.Trim();
+            SmartLifeInfo match = null;
             foreach (var info in smartLifeInfos)
             {
-                string instance = HardwareReportFormatHelper.NormalizeHardwareText(info.InstanceName);
-
-                if (!string.IsNullOrWhiteSpace(pnpId) &&
-                    (instance.Contains(pnpId) || pnpId.Contains(instance)))
-                    return info;
-
-                if (!string.IsNullOrWhiteSpace(model) && instance.Contains(model))
-                    return info;
+                string instance = info.InstanceName?.Trim();
+                if (string.IsNullOrEmpty(instance) || !MatchesDiskInstance(pnpId, instance) ||
+                    diskPnpIds.Count(id => !string.IsNullOrWhiteSpace(id) && MatchesDiskInstance(id.Trim(), instance)) != 1)
+                    continue;
+                if (match != null)
+                    return null;
+                match = info;
             }
+            return match;
+        }
 
-            return null;
+        private static bool MatchesDiskInstance(string pnpId, string instance)
+        {
+            if (string.Equals(pnpId, instance, StringComparison.OrdinalIgnoreCase))
+                return true;
+
+            // The WMI provider may append an underscore and a numeric instance suffix.
+            int suffix = instance.LastIndexOf('_');
+            return suffix == pnpId.Length && suffix < instance.Length - 1 &&
+                instance.StartsWith(pnpId, StringComparison.OrdinalIgnoreCase) &&
+                instance.Skip(suffix + 1).All(character => character >= '0' && character <= '9');
         }
     }
 

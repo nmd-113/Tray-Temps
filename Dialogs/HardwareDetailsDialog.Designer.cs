@@ -22,14 +22,19 @@ partial class HardwareDetailsDialog
             this.mainPanel = new System.Windows.Forms.Panel();
             this.contentArea = new System.Windows.Forms.Panel();
             this.cardDetails = new System.Windows.Forms.Panel();
+            this.detailsActionPanel = new System.Windows.Forms.Panel();
+            this._detailsStatusLabel = new System.Windows.Forms.Label();
+            this._refreshDetailsBtn = new System.Windows.Forms.Button();
             this._detailsBox = new System.Windows.Forms.RichTextBox();
             this.cardSensors = new System.Windows.Forms.Panel();
             this._liveBox = new System.Windows.Forms.RichTextBox();
             this.headerPanel = new System.Windows.Forms.Panel();
             this.contentHeaderLabel = new System.Windows.Forms.Label();
             this.bottomBar = new System.Windows.Forms.Panel();
+            this.bottomActionsPanel = new System.Windows.Forms.FlowLayoutPanel();
             this._closeBtn = new System.Windows.Forms.Button();
             this.copyAllBtn = new System.Windows.Forms.Button();
+            this.includeDeviceIdsCheckBox = new System.Windows.Forms.CheckBox();
             this._copyBtn = new System.Windows.Forms.Button();
             this.titleBar = new System.Windows.Forms.Panel();
             this._subtitleLabel = new System.Windows.Forms.Label();
@@ -47,15 +52,16 @@ partial class HardwareDetailsDialog
             this.mainPanel.SuspendLayout();
             this.contentArea.SuspendLayout();
             this.cardDetails.SuspendLayout();
+            this.detailsActionPanel.SuspendLayout();
             this.cardSensors.SuspendLayout();
             this.headerPanel.SuspendLayout();
             this.bottomBar.SuspendLayout();
             this.titleBar.SuspendLayout();
             this.leftMenu.SuspendLayout();
             this.SuspendLayout();
-            // 
+            //
             // outerBorder
-            // 
+            //
             this.outerBorder.BackColor = System.Drawing.Color.FromArgb(((int)(((byte)(60)))), ((int)(((byte)(60)))), ((int)(((byte)(60)))));
             this.outerBorder.Controls.Add(this.resizeGrip);
             this.outerBorder.Controls.Add(this.mainPanel);
@@ -67,9 +73,9 @@ partial class HardwareDetailsDialog
             this.outerBorder.Padding = new System.Windows.Forms.Padding(1);
             this.outerBorder.Size = new System.Drawing.Size(760, 520);
             this.outerBorder.TabIndex = 0;
-            // 
+            //
             // resizeGrip
-            // 
+            //
             this.resizeGrip.Anchor = ((System.Windows.Forms.AnchorStyles)((System.Windows.Forms.AnchorStyles.Bottom | System.Windows.Forms.AnchorStyles.Right)));
             this.resizeGrip.BackColor = System.Drawing.Color.Transparent;
             this.resizeGrip.Cursor = System.Windows.Forms.Cursors.SizeNWSE;
@@ -78,9 +84,9 @@ partial class HardwareDetailsDialog
             this.resizeGrip.Name = "resizeGrip";
             this.resizeGrip.Size = new System.Drawing.Size(20, 20);
             this.resizeGrip.TabIndex = 2;
-            // 
+            //
             // mainPanel
-            // 
+            //
             this.mainPanel.BackColor = System.Drawing.Color.FromArgb(((int)(((byte)(25)))), ((int)(((byte)(25)))), ((int)(((byte)(25)))));
             this.mainPanel.Controls.Add(this.contentArea);
             this.mainPanel.Controls.Add(this.bottomBar);
@@ -108,6 +114,7 @@ partial class HardwareDetailsDialog
             // 
             this.cardDetails.BackColor = System.Drawing.Color.FromArgb(((int)(((byte)(18)))), ((int)(((byte)(18)))), ((int)(((byte)(18)))));
             this.cardDetails.Controls.Add(this._detailsBox);
+            this.cardDetails.Controls.Add(this.detailsActionPanel);
             this.cardDetails.Dock = System.Windows.Forms.DockStyle.Fill;
             this.cardDetails.Location = new System.Drawing.Point(15, 35);
             this.cardDetails.Name = "cardDetails";
@@ -123,14 +130,47 @@ partial class HardwareDetailsDialog
             this._detailsBox.Dock = System.Windows.Forms.DockStyle.Fill;
             this._detailsBox.Font = new System.Drawing.Font("Microsoft Sans Serif", 7.5F);
             this._detailsBox.ForeColor = System.Drawing.Color.FromArgb(((int)(((byte)(220)))), ((int)(((byte)(220)))), ((int)(((byte)(220)))));
-            this._detailsBox.Location = new System.Drawing.Point(15, 15);
+            this._detailsBox.Location = new System.Drawing.Point(15, 43);
             this._detailsBox.Name = "_detailsBox";
             this._detailsBox.ReadOnly = true;
-            this._detailsBox.Size = new System.Drawing.Size(578, 333);
+            this._detailsBox.Size = new System.Drawing.Size(578, 305);
             this._detailsBox.TabIndex = 0;
             this._detailsBox.Text = "";
             this._detailsBox.WordWrap = false;
-            // 
+            //
+            // detailsActionPanel
+            //
+            this.detailsActionPanel.Controls.Add(this._detailsStatusLabel);
+            this.detailsActionPanel.Dock = System.Windows.Forms.DockStyle.Top;
+            this.detailsActionPanel.Location = new System.Drawing.Point(15, 15);
+            this.detailsActionPanel.Name = "detailsActionPanel";
+            this.detailsActionPanel.Size = new System.Drawing.Size(578, 28);
+            this.detailsActionPanel.TabIndex = 1;
+            //
+            // _detailsStatusLabel
+            //
+            this._detailsStatusLabel.AutoEllipsis = true;
+            this._detailsStatusLabel.Dock = System.Windows.Forms.DockStyle.Fill;
+            this._detailsStatusLabel.Location = new System.Drawing.Point(0, 0);
+            this._detailsStatusLabel.Name = "_detailsStatusLabel";
+            this._detailsStatusLabel.Size = new System.Drawing.Size(493, 28);
+            this._detailsStatusLabel.TabIndex = 0;
+            this._detailsStatusLabel.TextAlign = System.Drawing.ContentAlignment.MiddleLeft;
+            //
+            // _refreshDetailsBtn
+            //
+            this._refreshDetailsBtn.Dock = System.Windows.Forms.DockStyle.None;
+            this._refreshDetailsBtn.Margin = new System.Windows.Forms.Padding(5, 0, 0, 0);
+            this._refreshDetailsBtn.FlatStyle = System.Windows.Forms.FlatStyle.Flat;
+            this._refreshDetailsBtn.Location = new System.Drawing.Point(493, 0);
+            this._refreshDetailsBtn.Name = "_refreshDetailsBtn";
+            this._refreshDetailsBtn.Size = new System.Drawing.Size(70, 30);
+            this._refreshDetailsBtn.TabIndex = 1;
+            this._refreshDetailsBtn.Text = "Refresh";
+            this._refreshDetailsBtn.UseVisualStyleBackColor = false;
+            this._refreshDetailsBtn.Visible = false;
+            this._refreshDetailsBtn.Click += new System.EventHandler(this._refreshDetailsBtn_Click);
+            //
             // cardSensors
             // 
             this.cardSensors.BackColor = System.Drawing.Color.FromArgb(((int)(((byte)(15)))), ((int)(((byte)(15)))), ((int)(((byte)(15)))));
@@ -183,21 +223,36 @@ partial class HardwareDetailsDialog
             // bottomBar
             // 
             this.bottomBar.BackColor = System.Drawing.Color.FromArgb(((int)(((byte)(30)))), ((int)(((byte)(30)))), ((int)(((byte)(30)))));
-            this.bottomBar.Controls.Add(this._closeBtn);
-            this.bottomBar.Controls.Add(this.copyAllBtn);
-            this.bottomBar.Controls.Add(this._copyBtn);
+            this.bottomBar.Controls.Add(this.bottomActionsPanel);
+            this.bottomBar.Controls.Add(this.includeDeviceIdsCheckBox);
             this.bottomBar.Dock = System.Windows.Forms.DockStyle.Bottom;
             this.bottomBar.Location = new System.Drawing.Point(0, 468);
             this.bottomBar.Name = "bottomBar";
             this.bottomBar.Padding = new System.Windows.Forms.Padding(15, 10, 30, 10);
             this.bottomBar.Size = new System.Drawing.Size(638, 50);
             this.bottomBar.TabIndex = 1;
+            this.bottomActionsPanel.AutoSize = true;
+            this.bottomActionsPanel.AutoSizeMode = System.Windows.Forms.AutoSizeMode.GrowAndShrink;
+            this.bottomActionsPanel.Dock = System.Windows.Forms.DockStyle.Right;
+            this.bottomActionsPanel.FlowDirection = System.Windows.Forms.FlowDirection.RightToLeft;
+            this.bottomActionsPanel.Location = new System.Drawing.Point(293, 10);
+            this.bottomActionsPanel.Margin = new System.Windows.Forms.Padding(0);
+            this.bottomActionsPanel.Name = "bottomActionsPanel";
+            this.bottomActionsPanel.Size = new System.Drawing.Size(315, 30);
+            this.bottomActionsPanel.TabIndex = 4;
+            this.bottomActionsPanel.WrapContents = false;
+            this.bottomActionsPanel.Padding = new System.Windows.Forms.Padding(0);
+            this.bottomActionsPanel.Controls.Add(this._closeBtn);
+            this.bottomActionsPanel.Controls.Add(this.copyAllBtn);
+            this.bottomActionsPanel.Controls.Add(this._refreshDetailsBtn);
+            this.bottomActionsPanel.Controls.Add(this._copyBtn);
             // 
             // _closeBtn
             // 
             this._closeBtn.BackColor = System.Drawing.Color.FromArgb(((int)(((byte)(50)))), ((int)(((byte)(50)))), ((int)(((byte)(50)))));
             this._closeBtn.DialogResult = System.Windows.Forms.DialogResult.OK;
-            this._closeBtn.Dock = System.Windows.Forms.DockStyle.Right;
+            this._closeBtn.Dock = System.Windows.Forms.DockStyle.None;
+            this._closeBtn.Margin = new System.Windows.Forms.Padding(5, 0, 0, 0);
             this._closeBtn.FlatAppearance.BorderColor = System.Drawing.Color.FromArgb(((int)(((byte)(70)))), ((int)(((byte)(70)))), ((int)(((byte)(70)))));
             this._closeBtn.FlatAppearance.MouseDownBackColor = System.Drawing.Color.FromArgb(((int)(((byte)(75)))), ((int)(((byte)(75)))), ((int)(((byte)(75)))));
             this._closeBtn.FlatAppearance.MouseOverBackColor = System.Drawing.Color.FromArgb(((int)(((byte)(65)))), ((int)(((byte)(65)))), ((int)(((byte)(65)))));
@@ -206,7 +261,7 @@ partial class HardwareDetailsDialog
             this._closeBtn.ForeColor = System.Drawing.Color.WhiteSmoke;
             this._closeBtn.Location = new System.Drawing.Point(293, 10);
             this._closeBtn.Name = "_closeBtn";
-            this._closeBtn.Size = new System.Drawing.Size(100, 30);
+            this._closeBtn.Size = new System.Drawing.Size(70, 30);
             this._closeBtn.TabIndex = 2;
             this._closeBtn.Text = "Close";
             this._closeBtn.UseVisualStyleBackColor = false;
@@ -214,7 +269,7 @@ partial class HardwareDetailsDialog
             // copyAllBtn
             // 
             this.copyAllBtn.BackColor = System.Drawing.Color.FromArgb(((int)(((byte)(45)))), ((int)(((byte)(45)))), ((int)(((byte)(45)))));
-            this.copyAllBtn.Dock = System.Windows.Forms.DockStyle.Right;
+            this.copyAllBtn.Dock = System.Windows.Forms.DockStyle.None;
             this.copyAllBtn.FlatAppearance.BorderColor = System.Drawing.Color.FromArgb(((int)(((byte)(60)))), ((int)(((byte)(60)))), ((int)(((byte)(60)))));
             this.copyAllBtn.FlatAppearance.MouseDownBackColor = System.Drawing.Color.FromArgb(((int)(((byte)(65)))), ((int)(((byte)(65)))), ((int)(((byte)(65)))));
             this.copyAllBtn.FlatAppearance.MouseOverBackColor = System.Drawing.Color.FromArgb(((int)(((byte)(55)))), ((int)(((byte)(55)))), ((int)(((byte)(55)))));
@@ -224,16 +279,28 @@ partial class HardwareDetailsDialog
             this.copyAllBtn.Location = new System.Drawing.Point(393, 10);
             this.copyAllBtn.Margin = new System.Windows.Forms.Padding(5, 0, 0, 0);
             this.copyAllBtn.Name = "copyAllBtn";
-            this.copyAllBtn.Size = new System.Drawing.Size(100, 30);
+            this.copyAllBtn.Size = new System.Drawing.Size(75, 30);
             this.copyAllBtn.TabIndex = 1;
             this.copyAllBtn.Text = "Copy All";
             this.copyAllBtn.UseVisualStyleBackColor = false;
             this.copyAllBtn.Click += new System.EventHandler(this.copyAllBtn_Click);
             // 
+            // includeDeviceIdsCheckBox
+            //
+            this.includeDeviceIdsCheckBox.AutoSize = true;
+            this.includeDeviceIdsCheckBox.Dock = System.Windows.Forms.DockStyle.Left;
+            this.includeDeviceIdsCheckBox.Location = new System.Drawing.Point(15, 10);
+            this.includeDeviceIdsCheckBox.Name = "includeDeviceIdsCheckBox";
+            this.includeDeviceIdsCheckBox.Size = new System.Drawing.Size(146, 30);
+            this.includeDeviceIdsCheckBox.TabIndex = 3;
+            this.includeDeviceIdsCheckBox.Text = "Include device IDs";
+            this.includeDeviceIdsCheckBox.UseVisualStyleBackColor = false;
+            //
             // _copyBtn
             // 
             this._copyBtn.BackColor = System.Drawing.Color.FromArgb(((int)(((byte)(45)))), ((int)(((byte)(45)))), ((int)(((byte)(45)))));
-            this._copyBtn.Dock = System.Windows.Forms.DockStyle.Right;
+            this._copyBtn.Dock = System.Windows.Forms.DockStyle.None;
+            this._copyBtn.Margin = new System.Windows.Forms.Padding(5, 0, 0, 0);
             this._copyBtn.FlatAppearance.BorderColor = System.Drawing.Color.FromArgb(((int)(((byte)(60)))), ((int)(((byte)(60)))), ((int)(((byte)(60)))));
             this._copyBtn.FlatAppearance.MouseDownBackColor = System.Drawing.Color.FromArgb(((int)(((byte)(65)))), ((int)(((byte)(65)))), ((int)(((byte)(65)))));
             this._copyBtn.FlatAppearance.MouseOverBackColor = System.Drawing.Color.FromArgb(((int)(((byte)(55)))), ((int)(((byte)(55)))), ((int)(((byte)(55)))));
@@ -242,7 +309,7 @@ partial class HardwareDetailsDialog
             this._copyBtn.ForeColor = System.Drawing.Color.WhiteSmoke;
             this._copyBtn.Location = new System.Drawing.Point(493, 10);
             this._copyBtn.Name = "_copyBtn";
-            this._copyBtn.Size = new System.Drawing.Size(115, 30);
+            this._copyBtn.Size = new System.Drawing.Size(85, 30);
             this._copyBtn.TabIndex = 0;
             this._copyBtn.Text = "Copy Details";
             this._copyBtn.UseVisualStyleBackColor = false;
@@ -446,6 +513,7 @@ partial class HardwareDetailsDialog
             this.mainPanel.ResumeLayout(false);
             this.contentArea.ResumeLayout(false);
             this.cardDetails.ResumeLayout(false);
+            this.detailsActionPanel.ResumeLayout(false);
             this.cardSensors.ResumeLayout(false);
             this.headerPanel.ResumeLayout(false);
             this.headerPanel.PerformLayout();
@@ -463,14 +531,19 @@ partial class HardwareDetailsDialog
     private System.Windows.Forms.Panel mainPanel;
     private System.Windows.Forms.Panel contentArea;
     private System.Windows.Forms.Panel cardDetails;
+    private System.Windows.Forms.Panel detailsActionPanel;
+    private System.Windows.Forms.Label _detailsStatusLabel;
+    private System.Windows.Forms.Button _refreshDetailsBtn;
     private System.Windows.Forms.RichTextBox _detailsBox;
     private System.Windows.Forms.Panel cardSensors;
     private System.Windows.Forms.RichTextBox _liveBox;
     private System.Windows.Forms.Panel headerPanel;
     private System.Windows.Forms.Label contentHeaderLabel;
     private System.Windows.Forms.Panel bottomBar;
+    private System.Windows.Forms.FlowLayoutPanel bottomActionsPanel;
     private System.Windows.Forms.Button _closeBtn;
     private System.Windows.Forms.Button copyAllBtn;
+    private System.Windows.Forms.CheckBox includeDeviceIdsCheckBox;
     private System.Windows.Forms.Button _copyBtn;
     private System.Windows.Forms.Panel titleBar;
     private System.Windows.Forms.Label _subtitleLabel;

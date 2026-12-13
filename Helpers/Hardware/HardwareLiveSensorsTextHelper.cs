@@ -91,7 +91,8 @@ namespace TrayTemps
                     drive,
                     storageHardwares,
                     fallbackDevices,
-                    matchedFallbackDevices);
+                    matchedFallbackDevices,
+                    out bool matchedByModel);
 
                 if (fallbackDevice != null)
                     matchedFallbackDevices.Add(fallbackDevice);
@@ -101,8 +102,16 @@ namespace TrayTemps
                     drive,
                     "",
                     includeUnavailableSensors: true,
-                    fallbackDevice?.Sensors,
-                    fallbackDevice?.Name);
+                    fallbackDevice?.Sensors.Where(sensor => matchedByModel || sensor.Name != "Life Remaining"));
+                // A topology-only match can supply activity, but cannot move SMART wear between device headings.
+                var smartLife = fallbackDevice != null && !matchedByModel
+                    ? fallbackDevice.Sensors.FirstOrDefault(sensor => sensor.Name == "Life Remaining") : null;
+                if (smartLife != null)
+                {
+                    sb.AppendLine($"SMART Life · WMI Disk {fallbackDevice.Index} - {fallbackDevice.Name}");
+                    AppendFallbackSensor(sb, smartLife, "");
+                    sb.AppendLine();
+                }
                 appendedAnyDrive = true;
             }
 
@@ -122,31 +131,19 @@ namespace TrayTemps
             IHardware drive,
             List<IHardware> storageHardwares,
             List<StorageLiveFallbackDevice> fallbackDevices,
-            HashSet<StorageLiveFallbackDevice> alreadyMatched)
+            HashSet<StorageLiveFallbackDevice> alreadyMatched,
+            out bool matchedByModel)
         {
+            matchedByModel = false;
             if (drive == null)
                 return null;
 
-            string driveName = HardwareReportFormatHelper.NormalizeHardwareText(
-                HardwareReportFormatHelper.Safe(drive.Name));
-            List<StorageLiveFallbackDevice> exactNameMatches = fallbackDevices
-                .Where(device => !alreadyMatched.Contains(device) &&
-                    IsTransportCompatible(drive, device) &&
-                    string.Equals(
-                        driveName,
-                        HardwareReportFormatHelper.NormalizeHardwareText(device.Name),
-                        StringComparison.OrdinalIgnoreCase))
-                .ToList();
-
-            if (exactNameMatches.Count == 1 &&
-                storageHardwares.Count(candidate =>
-                    IsSameLhmTransport(candidate, drive) &&
-                    string.Equals(
-                        driveName,
-                        HardwareReportFormatHelper.NormalizeHardwareText(
-                            HardwareReportFormatHelper.Safe(candidate.Name)),
-                        StringComparison.OrdinalIgnoreCase)) == 1)
+            var exactNameMatches = fallbackDevices.Where(device => StorageReportHelper.ModelEquals(drive.Name, device.Name)).ToList();
+            if (exactNameMatches.Count == 1 && !alreadyMatched.Contains(exactNameMatches[0]) &&
+                IsTransportCompatible(drive, exactNameMatches[0]) &&
+                storageHardwares.Count(candidate => StorageReportHelper.ModelEquals(drive.Name, candidate.Name)) == 1)
             {
+                matchedByModel = true;
                 return exactNameMatches[0];
             }
 
@@ -199,14 +196,9 @@ namespace TrayTemps
         private static bool IsTransportCompatible(IHardware drive, StorageLiveFallbackDevice device)
         {
             return (HardwareReportFormatHelper.IsUsbStorageHardware(drive) && IsUsbBridgeDevice(device)) ||
-                   (IsAhciStorageHardware(drive) && IsAhciDevice(device));
-        }
-
-        private static bool IsSameLhmTransport(IHardware first, IHardware second)
-        {
-            return (HardwareReportFormatHelper.IsUsbStorageHardware(first) &&
-                    HardwareReportFormatHelper.IsUsbStorageHardware(second)) ||
-                   (IsAhciStorageHardware(first) && IsAhciStorageHardware(second));
+                   (IsAhciStorageHardware(drive) && IsAhciDevice(device)) ||
+                   (HardwareReportFormatHelper.Safe(drive.Identifier).StartsWith("/nvme/", StringComparison.OrdinalIgnoreCase) &&
+                    !device.IsExternal && device.InterfaceType.Equals("NVMe", StringComparison.OrdinalIgnoreCase));
         }
 
         private static bool IsAhciStorageHardware(IHardware drive)
@@ -233,15 +225,12 @@ namespace TrayTemps
             IHardware hardware,
             string indent,
             bool includeUnavailableSensors,
-            IEnumerable<StorageLiveFallbackSensor> fallbackSensors = null,
-            string displayName = null)
+            IEnumerable<StorageLiveFallbackSensor> fallbackSensors = null)
         {
             if (hardware == null)
                 return;
 
-            string hardwareName = string.IsNullOrWhiteSpace(displayName)
-                ? HardwareReportFormatHelper.Safe(hardware.Name)
-                : HardwareReportFormatHelper.Safe(displayName);
+            string hardwareName = HardwareReportFormatHelper.Safe(hardware.Name);
             sb.AppendLine($"{indent}{hardwareName}");
             sb.AppendLine($"{indent}{new string('-', Math.Min(64, hardwareName.Length + 8))}");
 
@@ -300,7 +289,8 @@ namespace TrayTemps
                     if (fallbackSensor != null)
                         usedFallbackKeys.Add(sensorKey);
 
-                    string sensorName = HardwareReportFormatHelper.IsLhmNvmeLifeSensor(sensor)
+                    string sensorName = HardwareReportFormatHelper.IsLhmNvmeLifeSensor(sensor) ||
+                        (sensor.SensorType == SensorType.Level && sensor.Name.Equals("Life", StringComparison.OrdinalIgnoreCase))
                         ? "Life Remaining"
                         : HardwareReportFormatHelper.Safe(sensor.Name);
 

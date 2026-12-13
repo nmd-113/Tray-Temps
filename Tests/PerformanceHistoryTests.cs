@@ -35,9 +35,65 @@ internal static class PerformanceHistoryTests
 
     internal static async Task Run()
     {
-        _checks = 0; Statistics(); OptionalTiming(); Store(); Models(); GraphDpi();
-        using (var host = new Host()) { host.Show(); GraphSizeSettings(host); FrameValueFormatting(host); await Ui(host); RefreshCadence(host); host.Close(); }
+        _checks = 0; Statistics(); OptionalTiming(); EtwStartupDiagnostics(); Store(); Models(); GraphDpi();
+        using (var host = new Host()) { host.Show(); GraphSizeSettings(host); FrameValueFormatting(host); await Ui(host); RefreshCadence(host); TelemetryPause(host); EtwAccessDeniedRetry(host); host.Close(); }
         Console.WriteLine("ALL PERFORMANCE HISTORY CHECKS PASSED: " + _checks);
+    }
+
+    private static void EtwStartupDiagnostics()
+    {
+        using (var monitor = new ForegroundFpsMonitor())
+        {
+            Call(monitor, "FailStart", "StartTraceW", (uint)5);
+            Check(monitor.StartupAccessDenied && monitor.StartupErrorCode == 5 &&
+                monitor.StartupFailure.Contains("StartTraceW") && monitor.StartupFailure.Contains("(5)") &&
+                (IntPtr)Get(monitor, "_propertiesBuffer") == IntPtr.Zero,
+                "ETW startup preserves the Windows denial and leaves no session properties allocated");
+            Call(monitor, "FailStart", "OpenTraceW", (uint)87);
+            Check(!monitor.StartupAccessDenied && monitor.StartupErrorCode == 87 &&
+                monitor.StartupFailure.Contains("OpenTraceW"),
+                "ETW diagnostics distinguish other Windows failures from permission denial");
+        }
+    }
+
+    private static void EtwAccessDeniedRetry(Host host)
+    {
+        Set(host, "_fpsTraceAccessDenied", true);
+        Call(host, "UpdateFpsMonitoring", false, 250, false, false);
+        Call(host, "UpdateFpsMonitoring", true, 250, false, false);
+        Check(!(bool)((System.Windows.Forms.Timer)Get(host, "_fpsTimer")).Enabled &&
+            Get(host, "_fpsMonitor") == null && (bool)Get(host, "_fpsTraceAccessDenied"),
+            "toggling capture cannot restart ETW polling after Windows denies access");
+    }
+
+    private static void TelemetryPause(Host host)
+    {
+        Set(host, "_settingsLoaded", true);
+        Set(host, "_systemSuspended", true);
+        try
+        {
+            ((System.Windows.Forms.Timer)Get(host, "_fpsTimer")).Start();
+            ((System.Windows.Forms.Timer)Get(host, "_tempTimer")).Start();
+            ((System.Windows.Forms.Timer)Get(host, "_osdGameTimer")).Start();
+            Set(host, "_osdGameDetected", true);
+            Call(host, "RefreshTelemetryAvailability");
+            Check(!((System.Windows.Forms.Timer)Get(host, "_fpsTimer")).Enabled &&
+                !((System.Windows.Forms.Timer)Get(host, "_tempTimer")).Enabled &&
+                !((System.Windows.Forms.Timer)Get(host, "_osdGameTimer")).Enabled &&
+                !(bool)Get(host, "_osdGameDetected"),
+                "suspend stops the polling timers and invalidates the game-only OSD result");
+            Set(host, "_systemSuspended", false);
+            Set(host, "_sessionLocked", true);
+            Call(host, "RefreshTelemetryAvailability");
+            Check(!((System.Windows.Forms.Timer)Get(host, "_fpsTimer")).Enabled,
+                "a resume while the session is locked keeps FPS capture paused");
+        }
+        finally
+        {
+            Set(host, "_sessionLocked", false);
+            Set(host, "_systemSuspended", false);
+            Set(host, "_settingsLoaded", false);
+        }
     }
 
     internal static async Task Live(string executable)
@@ -147,6 +203,10 @@ internal static class PerformanceHistoryTests
                 using (var history = new PerformanceHistoryDialog(host))
                 {
                     history.Show(host);
+                    Rectangle workingArea = Screen.FromControl(host).WorkingArea;
+                    Check(Math.Abs(history.Left + history.Width / 2 - (workingArea.Left + workingArea.Width / 2)) <= 1 &&
+                        Math.Abs(history.Top + history.Height / 2 - (workingArea.Top + workingArea.Height / 2)) <= 1,
+                        "history window launches centered in the host screen working area (bounds=" + history.Bounds + ", area=" + workingArea + ")");
                     var titleBar = Control<Panel>(history, "titleBar");
                     var title = Control<Label>(history, "title");
                     var exit = Control<Button>(history, "exitBtn");
@@ -222,10 +282,12 @@ internal static class PerformanceHistoryTests
                                     loadSelected.Left == saveFile.Left && loadSelected.Right == saveFile.Right &&
                                     Control<Label>(osd, "presetsTitle").Left == loadFile.Left,
                                     "Presets uses the shared card surface and aligned label/control edges at " + size);
+                                var hotkey = Control<TextBox>(osd, "hotkeyValue");
+                                var exclusions = Control<TextBox>(osd, "excludedProcesses");
+                                Check(hotkey.Parent == Control<TableLayoutPanel>(osd, "hotkeyCard") &&
+                                    hotkey.Parent.PointToScreen(new Point(hotkey.Right, 0)).X == exclusions.Parent.PointToScreen(new Point(exclusions.Right, 0)).X,
+                                    "hotkey and exclusions share the General tab right inset at " + size);
                             }
-                            if (page == "Metrics")
-                                Check(Control<TextBox>(osd, "hotkeyValue").Right == Control<ListView>(osd, "metricsList").Right,
-                                    "hotkey field and metric list share the same right inset at " + size);
                             if (page == "Layout")
                             {
                                 var layoutPage = Control<TabPage>(osd, "layoutPage");
@@ -268,10 +330,17 @@ internal static class PerformanceHistoryTests
                     var gapEditor = Control<ComboBox>(osd, "fpsLabelValueSpacing");
                     var orderDown = Control<Button>(osd, "orderDown");
                     var orderList = Control<TreeView>(osd, "itemOrder");
+                    var hint = Control<Label>(osd, "displayOrderLabel");
+                    var hintPanel = Control<Panel>(osd, "displayOrderHintPanel");
+                    Check(hint.Parent == hintPanel && hintPanel.Parent == orderDown.Parent &&
+                        hintPanel.Left == orderDown.Left && hintPanel.Right == orderDown.Right &&
+                        hintPanel.Top >= orderDown.Bottom && hintPanel.Bottom <= gapLabel.Top &&
+                        hint.PreferredWidth <= hint.Width && hint.PreferredHeight <= hint.Height,
+                        "priority hint stays aligned below the order buttons and fits its panel");
                     Check(gapLabel.Parent == Control<Control>(osd, "layoutCard") && gapEditor.Parent == gapLabel.Parent &&
                         gapEditor.Left == orderDown.Left && gapEditor.Right == orderDown.Right &&
                         Math.Abs(gapEditor.Bottom - orderList.Bottom) <= 1 && gapLabel.Bottom <= gapEditor.Top &&
-                        gapLabel.Top >= Control<Label>(osd, "displayOrderLabel").Bottom,
+                        gapLabel.Top >= hintPanel.Bottom,
                         "gap selector aligns with order buttons and the list bottom, below its priority hint");
                     foreach (string key in OsdMetricDefinitions.Keys) OsdMetricDefinitions.SetVisible(draft, key, false);
                     var order = Control<TreeView>(osd, "itemOrder");
