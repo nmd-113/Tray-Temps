@@ -33,6 +33,19 @@ internal static class Program
         Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
         Application.EnableVisualStyles();
         if (args.Length == 2 && args[0] == "--game-detection-live") return GameDetectionTests.RunLive(int.Parse(args[1]));
+        if (args.Length > 0 && args[0] == "--osd-game-live")
+        {
+            var options = args.Skip(2).ToArray();
+            var runtimes = options.Where(option => option == "vulkan-1.dll" || option == "opengl32.dll").ToArray();
+            bool requirePixels = options.Contains("--require-pixels");
+            if (args.Length < 2 || !int.TryParse(args[1], out int pid) || pid <= 0 ||
+                runtimes.Length > 1 || options.Length != runtimes.Length + (requirePixels ? 1 : 0))
+            {
+                Console.Error.WriteLine("Usage: --osd-game-live <pid> [vulkan-1.dll|opengl32.dll] [--require-pixels]");
+                return 2;
+            }
+            return OsdGameLiveTests.Run(pid, runtimes.SingleOrDefault(), requirePixels);
+        }
         using (var runner = new Form { ShowInTaskbar = false, Opacity = 0, Size = new Size(100, 100) })
         {
             runner.Shown += async (sender, e) =>

@@ -27,6 +27,7 @@
     <Compile Include="AppAuditTests.cs"/>
     <Compile Include="ReleaseSafetyTests.cs"/>
     <Compile Include="GameDetectionTests.cs"/>
+    <Compile Include="OsdGameLiveTests.cs"/>
     <Compile Include="FrameTimeTests.cs"/>
     <Compile Include="FrameGraphTests.cs"/>
     <Compile Include="HistoryGraphTests.cs"/>

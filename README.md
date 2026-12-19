@@ -154,6 +154,8 @@ Commit and sync through Visual Studio as usual. All project sources, bundled hea
 
 For command-line builds, `build-dist.ps1` invokes the same solution build. See the [native build guide](Native/README.md) and [test instructions](Tests/README.md) for development details.
 
+Optional live OSD tests use native Vulkan and OpenGL fixtures and an OpenGL/DXGI fixture for exclusive fullscreen presentation. The [PresentMon walkthrough](Tests/README.md#opengl-rendering-with-exclusive-dxgi-presentation) explains how to verify actual exclusive presentation and automatic OSD behavior.
+
 Built with C#/WinForms, .NET Framework 4.8, LibreHardwareMonitor, PawnIO, WMI and ETW.
 
 ## Links and license

@@ -35,6 +35,69 @@ The release-safety checks cover verified installation cleanup, preservation of u
 
 The game-detection checks cover custom-folder Steam/Epic SDK games, supported rendering runtimes, ordinary graphics applications, existing engine/store recognition, exclusions, delayed renderer loading, process identity and foreground changes, and shutdown while inspection is pending.
 
+For a live check of **OSD → General → Auto-detect games**, build the optional `VulkanGraphicsTest` and `OpenGlGraphicsTest` projects in Release/x64. The Vulkan project takes `VulkanSdkRoot` pointing to an SDK with headers and libraries. The OpenGL project only needs the Windows SDK. Both accept `--borderless`, `--exclusive`, and `--duration-ms <milliseconds>`.
+
+```powershell
+$game = Start-Process .\Tests\VulkanGraphicsTest\x64\Release\VulkanGraphicsTest.exe -ArgumentList '--exclusive','--duration-ms','90000' -PassThru
+.\Tests\bin\Release\TrayTemps.FpsLimiterTests.exe --osd-game-live $game.Id vulkan-1.dll
+```
+
+For OpenGL, use `Tests\OpenGlGraphicsTest\x64\Release\OpenGlGraphicsTest.exe` and `opengl32.dll`. The optional DLL argument verifies a live runtime with no recognized game engine. Omit it for TFM or another engine-based target. Focus the renderer, follow the prompt to switch to Windows Search, Start, or the taskbar, then return to the renderer. The test checks the actual automatic OSD path, same-process exclusion and removal, manual mode, and focus loss and recovery. It uses in-memory settings and leaves the limiter off. Use `--require-pixels` when testing a mode where the desktop OSD should be visible. The test otherwise reports window visibility and desktop-capture visibility separately.
+
+The Vulkan fixture logs successful exclusive acquisition and presentation. The OpenGL fixture requests a temporary Windows fullscreen display mode and restores the original mode when focus leaves or the fixture closes. A successful OpenGL mode request alone does not establish hardware-exclusive presentation. Use a display trace, such as PresentMon's **Hardware: Legacy Flip** or **Hardware: Legacy Copy to front buffer** mode, to distinguish that from composition or independent flip.
+
+### OpenGL rendering with exclusive DXGI presentation
+
+Build the optional `Tests/OpenGlDxgiTest/OpenGlDxgiTest.vcxproj` project in Release/x64 using Visual Studio 2022 and the Windows SDK. It requires a working GPU driver with `WGL_NV_DX_interop2`. OpenGL draws into an interop texture, and a D3D11/DXGI swap chain presents it using requested exclusive fullscreen on the primary display. The fixture releases fullscreen on focus loss or exit, and reacquires it on return. Press Esc to close it or let the configured duration expire.
+
+Use the portable [PresentMon console application](https://github.com/GameTechDev/PresentMon/releases) (tested with 2.4.1 x64). Close other TrayTemps/TrayFPS instances before the test. In an **elevated Developer PowerShell**, from the repository root, set the path to your PresentMon executable and run:
+
+```powershell
+msbuild .\Tests\OpenGlDxgiTest\OpenGlDxgiTest.vcxproj /t:Build /p:Configuration=Release /p:Platform=x64
+if ($LASTEXITCODE -ne 0) { throw 'Fixture build failed' }
+$pm = 'C:\Tools\PresentMon-2.4.1-x64.exe'
+$results = Join-Path $env:TEMP ('TrayTemps-Dxgi-' + [guid]::NewGuid().ToString('N'))
+New-Item -ItemType Directory -Path $results | Out-Null
+$traceSession = 'TrayTemps-Dxgi-' + [guid]::NewGuid().ToString('N')
+$rendererLog = Join-Path $results 'renderer.log'
+$previous = $env:__COMPAT_LAYER
+try {
+    # Disable Fullscreen Optimizations for the fixture's launch only.
+    $env:__COMPAT_LAYER = 'DISABLEDXMAXIMIZEDWINDOWEDMODE'
+    $game = Start-Process .\Tests\OpenGlDxgiTest\x64\Release\OpenGlDxgiTest.exe -ArgumentList '--duration-ms','150000' -RedirectStandardOutput $rendererLog -PassThru
+} finally {
+    $env:__COMPAT_LAYER = $previous
+}
+try {
+    # Focus the renderer if necessary. Wait for the first successful frame.
+    $deadline = (Get-Date).AddSeconds(15)
+    while (!$game.HasExited -and (Get-Date) -lt $deadline) {
+        if (Select-String -Quiet -LiteralPath $rendererLog -Pattern 'OpenGL drawing and DXGI presentation succeeded') { break }
+        Start-Sleep -Milliseconds 250
+    }
+    if ($game.HasExited -or !(Select-String -Quiet -LiteralPath $rendererLog -Pattern 'OpenGL drawing and DXGI presentation succeeded')) {
+        throw 'Renderer did not present a fullscreen frame'
+    }
+    $baseline = Join-Path $results 'baseline.csv'
+    & $pm --process_id $game.Id --timed 10 --terminate_after_timed --no_console_stats --session_name $traceSession --output_file $baseline
+    if ($LASTEXITCODE -ne 0) { throw 'PresentMon baseline failed' }
+    Import-Csv $baseline | Group-Object PresentMode | Select-Object Name,Count
+
+    $trace = Join-Path $results 'osd.csv'
+    $capture = Start-Process $pm -ArgumentList @('--process_id',$game.Id,'--timed','80','--terminate_after_timed','--no_console_stats','--session_name',$traceSession,'--output_file',"`"$trace`"") -WindowStyle Hidden -PassThru
+    .\Tests\bin\Release\TrayTemps.FpsLimiterTests.exe --osd-game-live $game.Id opengl32.dll
+    $testResult = $LASTEXITCODE
+    $capture.WaitForExit()
+    if ($capture.ExitCode -ne 0) { throw 'PresentMon OSD trace failed' }
+    Import-Csv $trace | Group-Object PresentMode | Select-Object Name,Count
+    if ($testResult -ne 0) { throw 'Live OSD regression failed' }
+} finally {
+    if (!$game.HasExited) { $game.CloseMainWindow() | Out-Null }
+}
+```
+
+Keep the renderer focused during the baseline. During the OSD test, follow the focus prompts in the console. Switch back promptly and check that the renderer log confirms reacquisition. PresentMon should report **Hardware: Legacy Flip** (or **Hardware: Legacy Copy to front buffer**) for displayed frames in the exclusive phases. A successful DXGI fullscreen request alone can still be presented via Independent Flip or composition on modern Windows. The compatibility flag applies only to the fixture launch. This hybrid fixture tests OpenGL rendering with DXGI presentation, while `OpenGlGraphicsTest` continues to cover native WGL/SwapBuffers. Desktop-capture marker visibility and physical display visibility can differ in true exclusive mode; assess separately, using PresentMon for presentation mode and the live harness for the automatic OSD decision. Use `--require-pixels` when testing a mode where desktop capture should contain the overlay.
+
 The optional `--game-detection-live <pid>` mode requires that game to remain in the foreground. It attaches the limiter, requests a 60 FPS default and a temporary 75 FPS profile, verifies exclusion and reattachment, then disables the cap in `finally`. It saves no preferences, changes no game files and does not activate the game window. Use this mode only for an intended live game check with other limiter instances closed. Its assertions verify hook attachment and requested cap values; they do not measure delivered frame pacing.
 
 Build `Tests/HookFailureTest/HookFailureTest.vcxproj` for Release/x64 and run `Tests/HookFailureTest/x64/Release/HookFailureTest.exe` for simulated MinHook creation/activation failures against the production adapters. This separate test uses the installed graphics runtime for bootstrap, installs no hooks, and checks API-specific results, partial DXGI success, rollback and the D3D9 swap-chain hook.
@@ -76,7 +139,7 @@ Optional positional arguments add controlled graphics checks:
 
 These cover cap enforcement, OFF/ON, live changes, shutdown pass-through, profiles and exclusions. OpenGL uses 30/20 FPS; other fixtures use 60/90 FPS. The executable profile and exclusion tests require an interactive desktop. Close existing TrayTemps/TrayFPS instances and keep keyboard/mouse idle while foreground tests run.
 
-`Tests/VulkanGraphicsTest` and `Tests/ReviewTargets` contain optional fixture projects, separate from the normal solution. The Vulkan graphics fixture requires SDK headers/import libraries; the x86 fixture references the original TrayFPS D3D11 test source through `TrayFpsTestsRoot`. The x86 check verifies safe rejection, not x86 attachment support.
+`Tests/VulkanGraphicsTest`, `Tests/OpenGlGraphicsTest`, `Tests/OpenGlDxgiTest` and `Tests/ReviewTargets` contain optional fixture projects, separate from the normal solution. The Vulkan graphics fixture requires SDK headers/import libraries; the x86 fixture references the original TrayFPS D3D11 test source through `TrayFpsTestsRoot`. The x86 check verifies safe rejection, not x86 attachment support.
 
 ## Review modes
 

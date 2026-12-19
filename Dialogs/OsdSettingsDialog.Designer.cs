@@ -181,6 +181,7 @@ namespace TrayTemps
             this.layoutPage.SuspendLayout();
             this.layoutPageLayout.SuspendLayout();
             this.layoutCard.SuspendLayout();
+            this.displayOrderHintPanel.SuspendLayout();
             this.groupFieldsLayout.SuspendLayout();
             this.spacingCard.SuspendLayout();
             this.spacingLayout.SuspendLayout();
@@ -1468,21 +1469,21 @@ namespace TrayTemps
             this.displayOrderHintPanel.Controls.Add(this.displayOrderLabel);
             this.displayOrderHintPanel.Location = new System.Drawing.Point(457, 156);
             this.displayOrderHintPanel.Name = "displayOrderHintPanel";
-            this.displayOrderHintPanel.Size = new System.Drawing.Size(160, 20);
+            this.displayOrderHintPanel.Size = new System.Drawing.Size(160, 48);
             this.displayOrderHintPanel.TabIndex = 3;
             //
             // displayOrderLabel
             //
             this.displayOrderLabel.Dock = System.Windows.Forms.DockStyle.Fill;
-            this.displayOrderLabel.AutoSize = false;
             this.displayOrderLabel.Font = new System.Drawing.Font("Microsoft Sans Serif", 7F);
             this.displayOrderLabel.Location = new System.Drawing.Point(0, 0);
             this.displayOrderLabel.Margin = new System.Windows.Forms.Padding(2, 0, 2, 0);
             this.displayOrderLabel.Name = "displayOrderLabel";
-            this.displayOrderLabel.Size = new System.Drawing.Size(160, 20);
+            this.displayOrderLabel.Padding = new System.Windows.Forms.Padding(0, 3, 0, 0);
+            this.displayOrderLabel.Size = new System.Drawing.Size(160, 48);
             this.displayOrderLabel.TabIndex = 3;
             this.displayOrderLabel.Text = "* Display order / priority";
-            this.displayOrderLabel.TextAlign = System.Drawing.ContentAlignment.MiddleRight;
+            this.displayOrderLabel.TextAlign = System.Drawing.ContentAlignment.TopCenter;
             //
             // groupFieldsLayout
             //
@@ -1988,6 +1989,7 @@ namespace TrayTemps
             this.layoutPageLayout.ResumeLayout(false);
             this.layoutCard.ResumeLayout(false);
             this.layoutCard.PerformLayout();
+            this.displayOrderHintPanel.ResumeLayout(false);
             this.groupFieldsLayout.ResumeLayout(false);
             this.groupFieldsLayout.PerformLayout();
             this.spacingCard.ResumeLayout(false);

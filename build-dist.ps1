@@ -11,18 +11,39 @@ if (!$PackageOnly) {
     if ($LASTEXITCODE -ne 0) { throw 'TrayTemps build failed.' }
     return
 }
+Import-Module (Join-Path $PSHOME 'Modules\Microsoft.PowerShell.Utility\Microsoft.PowerShell.Utility.psd1')
+
+function Publish-File([string]$Source, [string]$Destination, [object]$Backup = [NullString]::Value) {
+    for ($attempt = 0; ; $attempt++) {
+        try {
+            # Replace by rename so a running EXE can keep using its existing image.
+            if (Test-Path -LiteralPath $Destination) { [IO.File]::Replace($Source, $Destination, $Backup) }
+            else { [IO.File]::Move($Source, $Destination) }
+            return
+        }
+        catch [IO.IOException] {
+            $code = $_.Exception.GetBaseException().HResult -band 0xFFFF
+            if ($code -notin @(32, 33) -or $attempt -ge 9) { throw }
+            Start-Sleep -Milliseconds 200
+        }
+    }
+}
+
 & (Join-Path $repo 'Native\StageFpsLimiter.ps1') -ValidateOnly
 if (!$BuiltExecutable) { $BuiltExecutable = Join-Path $repo 'bin\x64\Release\TrayTemps.exe' }
 if (!(Test-Path -LiteralPath $BuiltExecutable -PathType Leaf)) { throw 'The built release executable is missing.' }
 $dist = Join-Path $repo 'dist'
 New-Item -ItemType Directory -Path $dist -Force | Out-Null
-Copy-Item -LiteralPath $BuiltExecutable -Destination (Join-Path $dist 'TrayTemps.exe') -Force
+$backupDirectory = Join-Path $repo 'obj\Packaging'
+New-Item -ItemType Directory -Path $backupDirectory -Force | Out-Null
+$backupExe = Join-Path $backupDirectory ('TrayTemps.' + [Guid]::NewGuid().ToString('N') + '.previous')
 $exe = Join-Path $dist 'TrayTemps.exe'
-$version = [Diagnostics.FileVersionInfo]::GetVersionInfo($exe).FileVersion
+$version = [Diagnostics.FileVersionInfo]::GetVersionInfo($BuiltExecutable).FileVersion
 if ($version -notmatch '^\d+\.\d+\.\d+\.\d+$') { throw 'The executable has an invalid release version.' }
 $archiveName = "TrayTemps-$version-win-x64.zip"
 $zip = Join-Path $dist $archiveName
 $temporary = $zip + '.tmp'
+$temporaryExe = Join-Path $dist ('TrayTemps.exe.' + [Guid]::NewGuid().ToString('N') + '.tmp')
 $quickStart = @"
 TrayTemps $version
 
@@ -52,13 +73,14 @@ See LICENSE.txt, FPS-LIMITER-NOTICES.txt and OFL-JetBrainsMono.txt for licenses.
 Add-Type -AssemblyName System.IO.Compression
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 try {
+    Copy-Item -LiteralPath $BuiltExecutable -Destination $temporaryExe
     $stream = [IO.File]::Open($temporary, [IO.FileMode]::Create, [IO.FileAccess]::ReadWrite, [IO.FileShare]::None)
     try {
         $archive = [IO.Compression.ZipArchive]::new($stream, [IO.Compression.ZipArchiveMode]::Create, $true)
         try {
             # Explicit contents keep build caches, tests and local preferences out of the release.
             $files = [ordered]@{
-                'TrayTemps.exe' = $exe
+                'TrayTemps.exe' = $temporaryExe
                 'LICENSE.txt' = (Join-Path $repo 'LICENSE.txt')
                 'FPS-LIMITER-NOTICES.txt' = (Join-Path $repo 'Resources\FpsLimiter\NOTICE.txt')
                 'OFL-JetBrainsMono.txt' = (Join-Path $repo 'Resources\OFL-JetBrainsMono.txt')
@@ -72,23 +94,15 @@ try {
         finally { $archive.Dispose() }
     }
     finally { $stream.Dispose() }
-    for ($attempt = 0; ; $attempt++) {
-        try {
-            # Preserve a CLR null backup path; PowerShell casts $null to an empty string here.
-            if (Test-Path -LiteralPath $zip) { [IO.File]::Replace($temporary, $zip, [NullString]::Value) }
-            else { [IO.File]::Move($temporary, $zip) }
-            break
-        }
-        catch [IO.IOException] {
-            $code = $_.Exception.GetBaseException().HResult -band 0xFFFF
-            if ($code -notin @(32, 33) -or $attempt -ge 9) { throw }
-            Start-Sleep -Milliseconds 200
-        }
-    }
+    Publish-File $temporaryExe $exe $backupExe
+    Publish-File $temporary $zip
 }
 finally {
     if (Test-Path -LiteralPath $temporary) { Remove-Item -LiteralPath $temporary -Force }
+    if (Test-Path -LiteralPath $temporaryExe) { Remove-Item -LiteralPath $temporaryExe -Force }
 }
+# Windows can hold the replaced image until the old process exits.
+Get-ChildItem -LiteralPath $backupDirectory -Filter 'TrayTemps.*.previous' -File | Remove-Item -ErrorAction SilentlyContinue
 $checksums = foreach ($name in @('TrayTemps.exe', $archiveName)) {
     $hash = (Get-FileHash -LiteralPath (Join-Path $dist $name) -Algorithm SHA256).Hash.ToLowerInvariant()
     "$hash  $name"

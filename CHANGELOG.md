@@ -1,5 +1,22 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- The OSD Layout display order hint has room to wrap at higher DPI and larger text sizes.
+
+### Maintenance
+
+- Simplified NuGet assembly resolution for the WinForms project, preserving the existing package versions and single-EXE build.
+- Made native payload validation and release packaging independent of the inherited PowerShell module search path. Release packaging can replace the distribution executable while a previous build is running.
+- Added an opt-in live automatic OSD regression test and optional native OpenGL, Vulkan and OpenGL/DXGI fullscreen fixtures.
+- Documented how to verify exclusive presentation with PresentMon. Tested TFM and native graphics targets, including explicit Vulkan fullscreen acquisition and OpenGL rendering through an exclusive DXGI swap chain.
+
+### Known limitations
+
+- The original automatic OSD failure in [#7](https://github.com/nmd-113/Tray-Temps/issues/7) did not reproduce on the test system. Native OpenGL fullscreen used Independent Flip on the tested AMD driver. The OpenGL/DXGI fixture confirmed exclusive presentation, which can still hide a desktop overlay on the physical display.
+
 ## 2.5.1.3
 
 ### Added

@@ -1,5 +1,7 @@
 param([string]$NativeRoot, [switch]$ValidateOnly)
 $ErrorActionPreference = 'Stop'
+# Use this PowerShell installation's hashing and JSON cmdlets in nested builds.
+Import-Module (Join-Path $PSHOME 'Modules\Microsoft.PowerShell.Utility\Microsoft.PowerShell.Utility.psd1')
 $repo = Split-Path $PSScriptRoot -Parent
 $manifestPath = Join-Path $PSScriptRoot 'PAYLOADS.json'
 $helperPath = Join-Path $repo 'Helpers\Performance\FpsLimiterPayloads.cs'
