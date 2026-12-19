@@ -98,6 +98,10 @@ try {
 
 Keep the renderer focused during the baseline. During the OSD test, follow the focus prompts in the console. Switch back promptly and check that the renderer log confirms reacquisition. PresentMon should report **Hardware: Legacy Flip** (or **Hardware: Legacy Copy to front buffer**) for displayed frames in the exclusive phases. A successful DXGI fullscreen request alone can still be presented via Independent Flip or composition on modern Windows. The compatibility flag applies only to the fixture launch. This hybrid fixture tests OpenGL rendering with DXGI presentation, while `OpenGlGraphicsTest` continues to cover native WGL/SwapBuffers. Desktop-capture marker visibility and physical display visibility can differ in true exclusive mode; assess separately, using PresentMon for presentation mode and the live harness for the automatic OSD decision. Use `--require-pixels` when testing a mode where desktop capture should contain the overlay.
 
+### Released executable checks for 2.5.1.4
+
+The SHA-256-verified public executable passed 5,355 managed checks across 13 suites. A separate comparison with 2.5.1.3 confirmed that Windows accepted the DWM passive-update setting on initial OSD handle creation and after handle recreation. The overlay retained layered, click-through, non-activating and topmost window styles, and both regular and multiplane-overlay DXGI event replays produced 50 FPS and 50 FPS 1% Low for the same controlled input. Physical MPO/VRR combinations and long-duration behavior remain separate manual checks.
+
 ### Fullscreen verification for 2.5.1.4
 
 The published 2.5.1.4 executable was tested on Windows 11 (build 26100), Ryzen 7 5800X and Radeon RX 7800 XT, with PresentMon 2.4.1 running elevated. TFM v1.0 OpenGL and Vulkan both passed manual and automatic OSD visibility checks. Requesting exclusive fullscreen and disabling Fullscreen Optimizations for the test processes resulted in Independent Flip on this driver, including at a lower fullscreen resolution.

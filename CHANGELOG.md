@@ -15,6 +15,7 @@
 
 ### Verification
 
+- The published executable passed 5,355 managed regression checks. DWM passive-update mode remained enabled across OSD handle recreation, and synthetic regular and multiplane-overlay DXGI events produced the expected FPS and 1% Low readings.
 - The released executable passed manual and automatic OSD tests in TFM OpenGL and Vulkan. The final controlled comparison covered 15 PresentMon captures with 8,621 frames across OpenGL/DXGI, native Vulkan and native OpenGL, including 2,303 Legacy Flip frames in the OpenGL/DXGI fixture. The reported failure did not recur, and [issue #7](https://github.com/nmd-113/Tray-Temps/issues/7) was closed as apparently resolved.
 
 ### Known limitations
