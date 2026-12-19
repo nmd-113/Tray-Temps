@@ -154,7 +154,7 @@ Commit and sync through Visual Studio as usual. All project sources, bundled hea
 
 For command-line builds, `build-dist.ps1` invokes the same solution build. See the [native build guide](Native/README.md) and [test instructions](Tests/README.md) for development details.
 
-Optional live OSD tests use native Vulkan and OpenGL fixtures and an OpenGL/DXGI fixture for exclusive fullscreen presentation. The [PresentMon walkthrough](Tests/README.md#opengl-rendering-with-exclusive-dxgi-presentation) explains how to verify actual exclusive presentation and automatic OSD behavior.
+Optional live OSD tests use native Vulkan and OpenGL fixtures and an OpenGL/DXGI fixture for exclusive fullscreen presentation. The [PresentMon walkthrough](Tests/README.md#opengl-rendering-with-exclusive-dxgi-presentation) explains how to verify presentation modes and automatic OSD behavior. Final tests of 2.5.1.4 passed for manual and automatic OSD in TFM and all three native fixtures. See the [verification results](Tests/README.md#fullscreen-verification-for-2514) and [closed issue #7](https://github.com/nmd-113/Tray-Temps/issues/7).
 
 Built with C#/WinForms, .NET Framework 4.8, LibreHardwareMonitor, PawnIO, WMI and ETW.
 

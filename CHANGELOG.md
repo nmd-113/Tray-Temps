@@ -13,9 +13,13 @@
 - Added an opt-in live automatic OSD regression test and optional native OpenGL, Vulkan and OpenGL/DXGI fullscreen fixtures.
 - Documented how to verify exclusive presentation with PresentMon. The live automatic OSD checks passed on TFM and native graphics targets, including explicit Vulkan fullscreen acquisition and OpenGL rendering through an exclusive DXGI swap chain.
 
+### Verification
+
+- The released executable passed manual and automatic OSD tests in TFM OpenGL and Vulkan. The final controlled comparison covered 15 PresentMon captures with 8,621 frames across OpenGL/DXGI, native Vulkan and native OpenGL, including 2,303 Legacy Flip frames in the OpenGL/DXGI fixture. The reported failure did not recur, and [issue #7](https://github.com/nmd-113/Tray-Temps/issues/7) was closed as apparently resolved.
+
 ### Known limitations
 
-- The original automatic OSD failure in [#7](https://github.com/nmd-113/Tray-Temps/issues/7) did not reproduce on the test system. Native OpenGL fullscreen used Independent Flip on the tested AMD driver. The OpenGL/DXGI fixture confirmed exclusive presentation, which can still hide a desktop overlay on the physical display.
+- On the tested AMD driver, TFM and native WGL used Independent Flip. The native Vulkan fixture acquired fullscreen-exclusive access through the Vulkan API and used Hardware Composed Independent Flip. Physical OSD visibility in traditional exclusive fullscreen remains unverified. See the [test results](Tests/README.md#fullscreen-verification-for-2514).
 
 ## 2.5.1.3
 

@@ -98,6 +98,20 @@ try {
 
 Keep the renderer focused during the baseline. During the OSD test, follow the focus prompts in the console. Switch back promptly and check that the renderer log confirms reacquisition. PresentMon should report **Hardware: Legacy Flip** (or **Hardware: Legacy Copy to front buffer**) for displayed frames in the exclusive phases. A successful DXGI fullscreen request alone can still be presented via Independent Flip or composition on modern Windows. The compatibility flag applies only to the fixture launch. This hybrid fixture tests OpenGL rendering with DXGI presentation, while `OpenGlGraphicsTest` continues to cover native WGL/SwapBuffers. Desktop-capture marker visibility and physical display visibility can differ in true exclusive mode; assess separately, using PresentMon for presentation mode and the live harness for the automatic OSD decision. Use `--require-pixels` when testing a mode where desktop capture should contain the overlay.
 
+### Fullscreen verification for 2.5.1.4
+
+The published 2.5.1.4 executable was tested on Windows 11 (build 26100), Ryzen 7 5800X and Radeon RX 7800 XT, with PresentMon 2.4.1 running elevated. TFM v1.0 OpenGL and Vulkan both passed manual and automatic OSD visibility checks. Requesting exclusive fullscreen and disabling Fullscreen Optimizations for the test processes resulted in Independent Flip on this driver, including at a lower fullscreen resolution.
+
+The final controlled comparison used the released executable's OSD code with an in-memory configuration and captured 15 runs with the OSD off, manual and automatic. The foreground PID matched the renderer, automatic inspection accepted it, and the OSD marker appeared in desktop captures for both visibility modes.
+
+| Target | PresentMon presentation mode | Frames | Manual OSD | Automatic OSD |
+| --- | --- | ---: | --- | --- |
+| OpenGL/DXGI | Hardware: Legacy Flip | 2,303 | Pass | Pass |
+| Native Vulkan | Hardware Composed: Independent Flip | 5,163 | Pass | Pass |
+| Native OpenGL (WGL) | Hardware: Independent Flip | 1,155 | Pass | Pass |
+
+All 8,621 recorded frames used the presentation modes shown above. The Vulkan fixture successfully acquired fullscreen-exclusive access through `VK_EXT_full_screen_exclusive`; the OpenGL/DXGI fixture confirmed traditional exclusive presentation in all phases. Physical scanout visibility during Legacy Flip remains unverified. [Issue #7](https://github.com/nmd-113/Tray-Temps/issues/7) was closed after the original failure could not be reproduced on the released version. If it returns, record the executable, TrayTemps version, GPU/driver, presentation mode, OSD exclusions and whether the OSD is physically visible with manual and automatic visibility.
+
 The optional `--game-detection-live <pid>` mode requires that game to remain in the foreground. It attaches the limiter, requests a 60 FPS default and a temporary 75 FPS profile, verifies exclusion and reattachment, then disables the cap in `finally`. It saves no preferences, changes no game files and does not activate the game window. Use this mode only for an intended live game check with other limiter instances closed. Its assertions verify hook attachment and requested cap values; they do not measure delivered frame pacing.
 
 Build `Tests/HookFailureTest/HookFailureTest.vcxproj` for Release/x64 and run `Tests/HookFailureTest/x64/Release/HookFailureTest.exe` for simulated MinHook creation/activation failures against the production adapters. This separate test uses the installed graphics runtime for bootstrap, installs no hooks, and checks API-specific results, partial DXGI success, rollback and the D3D9 swap-chain hook.
