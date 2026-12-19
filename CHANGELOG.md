@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2.5.1.4
 
 ### Fixed
 
@@ -11,7 +11,7 @@
 - Simplified NuGet assembly resolution for the WinForms project, preserving the existing package versions and single-EXE build.
 - Made native payload validation and release packaging independent of the inherited PowerShell module search path. Release packaging can replace the distribution executable while a previous build is running.
 - Added an opt-in live automatic OSD regression test and optional native OpenGL, Vulkan and OpenGL/DXGI fullscreen fixtures.
-- Documented how to verify exclusive presentation with PresentMon. Tested TFM and native graphics targets, including explicit Vulkan fullscreen acquisition and OpenGL rendering through an exclusive DXGI swap chain.
+- Documented how to verify exclusive presentation with PresentMon. The live automatic OSD checks passed on TFM and native graphics targets, including explicit Vulkan fullscreen acquisition and OpenGL rendering through an exclusive DXGI swap chain.
 
 ### Known limitations
 

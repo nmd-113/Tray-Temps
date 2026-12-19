@@ -1,6 +1,6 @@
 # TrayTemps
 
-**Version 2.5.1.3** · [Changelog](CHANGELOG.md)
+**Version 2.5.1.4** · [Changelog](CHANGELOG.md)
 
 TrayTemps is a lightweight Windows utility for monitoring **CPU and GPU temperatures in the system tray**. Its main window shows temperatures, system load and hardware details, with an optional on-screen display (OSD), FPS counter and game FPS limiter.
 
@@ -116,7 +116,7 @@ Full uninstall removes the verified installed executable, startup task, desktop 
 
 ## Screenshots
 
-These screenshots show TrayTemps 2.5.1.2 with example hardware, readings and game profiles. Version 2.5.1.3 adds **Excluded processes** to OSD General and updates the hardware details dialog.
+These screenshots show TrayTemps 2.5.1.2 with example hardware, readings and game profiles. Version 2.5.1.3 adds **Excluded processes** to OSD General and updates the hardware details dialog. Version 2.5.1.4 improves the OSD Layout display order hint at higher DPI.
 
 ### Main Window and Settings
 
